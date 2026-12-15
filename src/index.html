@@ -21,7 +21,7 @@
     <div class="spacer"></div>
     <button id="btnOpen" title="Abrir análise salva (Ctrl+O)">Abrir</button>
     <button id="btnSave" title="Salvar análise: partida + desenhos (Ctrl+S)">Salvar</button>
-    <button id="btnExport" title="Exportar imagem do mapa (Ctrl+E)">Exportar PNG</button>
+    <button id="btnExport" title="Exporta todos os momentos da Timeline num zip, um PNG por momento (Ctrl+E). Sem momentos, ou com Shift, exporta só a imagem atual.">Exportar</button>
     <button id="btnTop" title="Manter a janela sempre no topo">📌 Topo</button>
     <button id="btnStream" title="Modo stream: só o mapa e a timeline (F)">🎥 Stream</button>
   </header>
@@ -74,9 +74,20 @@
 
   <!-- Placar -->
   <aside id="board">
-    <div id="team0" class="team"></div>
-    <div id="team1" class="team"></div>
-    <div id="eventLog" class="events"></div>
+    <div class="tabs">
+      <button class="tab active" data-tab="score">Placar</button>
+      <button class="tab" data-tab="moments">Timeline <span id="momentCount"></span></button>
+    </div>
+    <div id="tabScore" class="tabpane">
+      <div id="team0" class="team"></div>
+      <div id="team1" class="team"></div>
+      <div id="eventLog" class="events"></div>
+    </div>
+    <div id="tabMoments" class="tabpane" hidden>
+      <button id="btnAddMoment" class="add-moment" title="Cria um momento no tempo atual para desenhar e escrever">+ Momento em <span id="addMomentTime">00:00</span></button>
+      <div class="moment-help">[ e ] pulam entre momentos. Cada momento vira uma imagem no Exportar.</div>
+      <div id="momentList"></div>
+    </div>
   </aside>
 
   <!-- Timeline -->

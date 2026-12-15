@@ -48,7 +48,10 @@ No Mac, use `npm run dist:mac`; no Linux, `npm run dist:linux`.
 | V P A L C R T E | Mover, Caneta, Seta, Linha, Círculo, Retângulo, Texto, Borracha |
 | Ctrl+Z | Desfazer |
 | Ctrl+S / Ctrl+O | Salvar / abrir análise |
-| Ctrl+E | Exportar PNG (2048×2048) |
+| M | Criar um momento no tempo atual |
+| [ / ] (ou PageUp / PageDown) | Momento anterior / próximo |
+| Ctrl+E | Exportar: zip com todos os momentos (sem momentos, a imagem atual) |
+| Ctrl+Shift+E | Exportar só a imagem atual (PNG 2048×2048) |
 | F | Modo stream (só mapa e timeline) |
 | Esc | Cancelar desenho e limpar destaque |
 
@@ -57,7 +60,22 @@ No Mac, use `npm run dist:mac`; no Linux, `npm run dist:linux`.
 - **Modo stream (F):** esconde os painéis e deixa só o mapa e a timeline. Fica bom para capturar a janela no OBS.
 - **Fundo verde (OBS):** fundo chroma key para recortar o mapa no OBS.
 - **📌 Topo:** mantém a janela sempre por cima das outras.
-- **Prender desenho ao momento:** o desenho só aparece perto do segundo em que foi feito (±8 s) e ganha um marcador amarelo na timeline. Serve para preparar uma análise e depois dar play.
+- **Timeline de momentos:** veja a seção abaixo. Serve para preparar a análise antes da live e depois ir passando momento a momento com [ e ].
+
+### Timeline: momentos com desenho e texto
+
+Um **momento** é um instante da partida que guarda desenhos e um texto. Ele funciona como um slide.
+
+- **Criar:** aperte **M**, ou clique em **+ Momento** na aba **Timeline** (painel da direita). Outro jeito é ligar "Prender desenho ao momento" e desenhar: o desenho cria um momento no tempo atual. Desenhar a até 2 s de um momento existente acrescenta o desenho a ele.
+- **Escrever:** cada momento tem um campo de texto na aba Timeline. Clicar no texto leva o mapa até aquele momento.
+- **Ver:** o mapa mostra só os desenhos do momento mais próximo do tempo atual, dentro de ±8 s. Desenhos feitos com "Prender" desligado são globais e aparecem sempre.
+- **Navegar:** [ e ] pulam entre os momentos. Os marcadores amarelos na barra de tempo mostram o texto ao passar o mouse, e clicar perto de um deles vai para o tempo exato.
+- **Apagar:** a lixeira do momento apaga ele e os desenhos dele (Ctrl+Z desfaz). Um momento sem desenho e sem texto some sozinho.
+
+**Exportar** (Ctrl+E) gera um `.zip` com:
+- um PNG por momento (`01_15m20s.png`, …). Cada PNG tem um cabeçalho com o tempo e o placar daquele instante (abates e almas), o mapa com os desenhos do momento e o texto embaixo;
+- `momentos.md`, um roteiro com o tempo e o texto de cada momento;
+- a análise `.dlmap.json`, que dá para reabrir no app com **Abrir**.
 - **Salvar análise:** grava num `.json` o ID da partida, os desenhos, as posições arrastadas e o momento atual. Dá para preparar antes da live e abrir na hora.
 
 ## O que os dados permitem (e o que não)

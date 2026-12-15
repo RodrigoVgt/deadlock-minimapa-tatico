@@ -61,6 +61,9 @@ ipcMain.handle('save-file', async (_e, { defaultName, data, encoding, filters })
   if (encoding === 'dataurl') {
     const base64 = data.split(',')[1];
     await fs.writeFile(filePath, Buffer.from(base64, 'base64'));
+  } else if (encoding === 'binary') {
+    // Uint8Array vindo da interface (ex.: o zip dos momentos)
+    await fs.writeFile(filePath, Buffer.from(data));
   } else {
     await fs.writeFile(filePath, data, 'utf8');
   }

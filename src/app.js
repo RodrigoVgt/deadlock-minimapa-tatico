@@ -25,6 +25,8 @@
     return `Objetivo ${id}`;
   }
   const TRAIL_S = 15;
+  const MOMENT_WINDOW = 8; // um momento fica visível até 8 s antes/depois do seu tempo
+  const MOMENT_SNAP = 2;   // desenhar a até 2 s de um momento existente entra nele
 
   // ---------- Estado ----------
   const S = {
@@ -32,6 +34,8 @@
     match: null, t: 0, playing: false, speed: 4,
     tool: 'move', color: PALETTE[0], width: 4,
     drawings: [], undo: [], overrides: {}, selected: new Set(),
+    moments: [], // [{ t: segundos, note: texto }]; desenhos com d.t pertencem ao momento t
+    activeMomentT: undefined, momentsDirty: true,
     opts: { pin: false, trails: true, deaths: true, objectives: true, names: false, chroma: false, layer: 'mid' },
     size: 600, draft: null, drag: null, dirty: true, lastBoardSec: -1,
   };
@@ -161,6 +165,7 @@
       const names = new Map((steam || []).map((s) => [s.account_id, s.personaname]));
       S.match = processMatch(mi, names);
       S.t = 0; S.playing = false; S.drawings = []; S.undo = []; S.overrides = {}; S.selected.clear();
+      S.moments = []; S.momentsDirty = true;
       if (restore) applyRestore(restore);
       for (const p of S.match.players) { preload(p.hero.token); preload(p.hero.icon); }
       for (const p of S.match.players) for (const it of p.items) { const a = S.items.get(it.id); if (a) preload(a.img); }
@@ -318,12 +323,15 @@
   }
 
   // ---------- Renderização ----------
-  function render(c = ctx, size = S.size, forExport = false) {
+  // ex (opcional, para exportar): { t, momentT, bg, watermark }
+  //   t: tempo a desenhar (padrão: tempo atual); momentT: momento cujos desenhos aparecem
+  //   (padrão: o momento ativo); bg: cor de fundo; watermark: escreve partida e tempo no canto.
+  function render(c = ctx, size = S.size, ex = null) {
     const W = size;
     const P = (m) => [m.u * W, m.v * W];
     c.save();
     c.clearRect(0, 0, W, W);
-    if (forExport) { c.fillStyle = S.opts.chroma ? '#00ff00' : '#0d0f12'; c.fillRect(0, 0, W, W); }
+    if (ex && ex.bg) { c.fillStyle = ex.bg; c.fillRect(0, 0, W, W); }
 
     const mapImg = S.mapData && imgNow.get(mapImageUrl());
     if (mapImg) {
@@ -335,7 +343,8 @@
       c.restore();
     }
 
-    const m = S.match, t = S.t;
+    const m = S.match;
+    const t = ex && ex.t != null ? ex.t : S.t;
     const unit = W / 1000;
 
     if (m && S.opts.objectives) {
@@ -430,10 +439,11 @@
       }
     }
 
-    for (const d of S.drawings) if (drawingVisible(d)) drawShape(c, d, W);
-    if (S.draft) drawShape(c, S.draft, W);
+    const mt = ex && ex.momentT !== undefined ? ex.momentT : activeMomentT(S.t);
+    for (const d of S.drawings) if (d.t == null || d.t === mt) drawShape(c, d, W);
+    if (S.draft && !ex) drawShape(c, S.draft, W);
 
-    if (forExport && m) {
+    if (ex && ex.watermark && m) {
       c.font = `700 ${16 * unit}px system-ui, sans-serif`; c.textAlign = 'left'; c.textBaseline = 'top';
       c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(10 * unit, 10 * unit, 190 * unit, 26 * unit);
       c.fillStyle = '#fff'; c.fillText(`Partida ${m.id} · ${fmt(t)}`, 16 * unit, 15 * unit);
@@ -461,8 +471,65 @@
   }
 
   function drawingVisible(d) {
-    if (d.t == null) return true;
-    return Math.abs(S.t - d.t) <= 8;
+    return d.t == null || d.t === activeMomentT(S.t);
+  }
+
+  // ---------- Momentos ----------
+  // Só um momento aparece por vez: o mais próximo do tempo atual, dentro de ±MOMENT_WINDOW.
+  function activeMomentT(t) {
+    let best, bd = MOMENT_WINDOW + 1e-6;
+    for (const mo of S.moments) {
+      const d = Math.abs(mo.t - t);
+      if (d <= bd) { bd = d; best = mo.t; }
+    }
+    return best;
+  }
+  function momentByT(t) { return S.moments.find((mo) => mo.t === t); }
+  // Momento para um desenho novo: reaproveita um a até MOMENT_SNAP s, senão cria um.
+  function ensureMoment(t) {
+    let near = null, bd = MOMENT_SNAP + 1e-6;
+    for (const mo of S.moments) { const d = Math.abs(mo.t - t); if (d <= bd) { bd = d; near = mo; } }
+    if (near) return { moment: near, created: false };
+    const mo = { t: Math.round(t), note: '' };
+    S.moments.push(mo);
+    S.moments.sort((a, b) => a.t - b.t);
+    S.momentsDirty = true;
+    return { moment: mo, created: true };
+  }
+  // Remove momentos que ficaram sem desenho e sem texto.
+  function pruneMoments() {
+    const used = new Set(S.drawings.filter((d) => d.t != null).map((d) => d.t));
+    const before = S.moments.length;
+    S.moments = S.moments.filter((mo) => used.has(mo.t) || (mo.note && mo.note.trim()));
+    if (S.moments.length !== before) S.momentsDirty = true;
+  }
+  function deleteMoment(t) {
+    pushUndo();
+    S.moments = S.moments.filter((mo) => mo.t !== t);
+    S.drawings = S.drawings.filter((d) => d.t !== t);
+    S.momentsDirty = true; S.dirty = true;
+  }
+  function addMomentHere() {
+    if (!S.match) { setStatus('Carregue uma partida antes de criar momentos.', true); return; }
+    pushUndo();
+    const { moment } = ensureMoment(S.t);
+    S.t = moment.t; S.playing = false; updatePlayButton();
+    if (!S.opts.pin) { S.opts.pin = true; syncOptsUI(); }
+    showTab('moments');
+    S.momentsDirty = true; S.dirty = true;
+    renderMoments();
+    const ta = document.querySelector(`#momentList [data-mt="${moment.t}"] textarea`);
+    if (ta) ta.focus();
+  }
+  function jumpMoment(dir) {
+    if (!S.moments.length) return;
+    const cur = S.t;
+    const target = dir > 0
+      ? S.moments.find((mo) => mo.t > cur + 0.5)
+      : [...S.moments].reverse().find((mo) => mo.t < cur - 0.5);
+    if (!target) return;
+    S.playing = false; updatePlayButton();
+    seek(target.t);
   }
 
   function drawShape(c, d, W) {
@@ -530,11 +597,16 @@
       if (!b.t) continue;
       c.fillStyle = '#c77dff'; c.beginPath(); c.arc(X(b.t), mid + 13, 5, 0, Math.PI * 2); c.fill();
     }
-    for (const d of S.drawings) {
-      if (d.t == null) continue;
-      c.fillStyle = '#ffd23f'; c.beginPath(); c.moveTo(X(d.t), 2); c.lineTo(X(d.t) + 6, 6); c.lineTo(X(d.t), 10); c.fill();
-    }
     c.fillStyle = '#fff'; c.fillRect(Math.round(X(S.t)) - 1, 2, 2, h - 4);
+    // Momentos: marcador amarelo sobre a barra (o ativo com contorno branco)
+    const act = activeMomentT(S.t);
+    for (const mo of S.moments) {
+      const x = Math.round(X(mo.t));
+      c.fillStyle = '#ffd23f';
+      c.fillRect(x - 1.5, mid - 6, 3, 12);
+      c.beginPath(); c.moveTo(x - 6, 0); c.lineTo(x + 6, 0); c.lineTo(x, 8); c.closePath(); c.fill();
+      if (mo.t === act) { c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke(); }
+    }
   }
 
   function trackEventsAt(px) {
@@ -542,6 +614,10 @@
     const w = track.clientWidth;
     const X = (t) => (t / m.duration) * w;
     const out = [];
+    for (const mo of S.moments) if (Math.abs(X(mo.t) - px) < 6) {
+      const note = (mo.note || '').trim().replace(/\s+/g, ' ');
+      out.push(`📌 ${fmt(mo.t)} ${note ? note.slice(0, 60) + (note.length > 60 ? '…' : '') : '(momento sem texto)'}`);
+    }
     for (const k of m.kills) if (Math.abs(X(k.t) - px) < 4) out.push(`${fmt(k.t)} ${nameOf(k.killer)} matou ${nameOf(k.victim)}`);
     for (const o of m.objectives) if (o.t && Math.abs(X(o.t) - px) < 5) out.push(`${fmt(o.t)} ${objectiveName(o.id)} de ${TEAM[o.team].name} caiu`);
     for (const b of m.midBoss) if (b.t && Math.abs(X(b.t) - px) < 5) out.push(`${fmt(b.t)} Mid Boss${TEAM[b.team] ? ' · ' + TEAM[b.team].name : ''}`);
@@ -595,6 +671,55 @@
     $('eventLog').innerHTML = ev.slice(0, 14).map((e) => `<div data-t="${e.t}">${fmt(e.t)} · ${e.html}</div>`).join('') || '<div>Eventos aparecem aqui.</div>';
   }
 
+  // ---------- Painel Timeline (momentos) ----------
+  function showTab(name) {
+    $('tabScore').hidden = name !== 'score';
+    $('tabMoments').hidden = name !== 'moments';
+    document.querySelectorAll('#board .tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+    if (name === 'moments') renderMoments();
+  }
+  function autoGrow(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; }
+  function renderMoments() {
+    S.momentsDirty = false;
+    $('momentCount').textContent = S.moments.length ? `(${S.moments.length})` : '';
+    const list = $('momentList');
+    if ($('tabMoments').hidden) return;
+    if (!S.moments.length) {
+      list.innerHTML = '<div class="empty">Nenhum momento ainda.<br>Vá até um tempo e clique em <b>+ Momento</b>, ou ligue “Prender desenho ao momento” e desenhe no mapa. Cada momento guarda os desenhos e um texto, e vira uma imagem no Exportar.</div>';
+      return;
+    }
+    const counts = new Map();
+    for (const d of S.drawings) if (d.t != null) counts.set(d.t, (counts.get(d.t) || 0) + 1);
+    // mantém o foco/cursor se o usuário estiver digitando num momento
+    const ae = document.activeElement;
+    const focusT = ae && ae.tagName === 'TEXTAREA' && ae.closest('[data-mt]') ? +ae.closest('[data-mt]').dataset.mt : null;
+    const sel = focusT != null ? [ae.selectionStart, ae.selectionEnd] : null;
+    list.innerHTML = S.moments.map((mo, i) => {
+      const n = counts.get(mo.t) || 0;
+      return `<div class="moment" data-mt="${mo.t}">
+        <div class="mhead">
+          <button class="mgo" title="Ir para este momento">${fmt(mo.t)}</button>
+          <span class="minfo">#${i + 1} · ${n} desenho${n === 1 ? '' : 's'}</span>
+          <button class="mdel" title="Apagar este momento e os desenhos dele">🗑</button>
+        </div>
+        <textarea rows="2" placeholder="O que acontece aqui? Este texto vai embaixo da imagem exportada.">${esc(mo.note || '')}</textarea>
+      </div>`;
+    }).join('');
+    list.querySelectorAll('textarea').forEach(autoGrow);
+    if (focusT != null) {
+      const ta = list.querySelector(`[data-mt="${focusT}"] textarea`);
+      if (ta) { ta.focus(); ta.setSelectionRange(sel[0], sel[1]); }
+    }
+    S.activeMomentT = null;
+    updateMomentsActive();
+  }
+  function updateMomentsActive() {
+    const a = activeMomentT(S.t);
+    if (a === S.activeMomentT) return;
+    S.activeMomentT = a;
+    document.querySelectorAll('#momentList .moment').forEach((el) => el.classList.toggle('active', +el.dataset.mt === a));
+  }
+
   // ---------- Loop ----------
   let lastTs = 0;
   function frame(ts) {
@@ -615,6 +740,9 @@
       const ti = $('timeInput');
       if (document.activeElement !== ti) ti.value = fmt(S.t); // não sobrescreve enquanto o usuário digita
       $('timeTotal').textContent = `/ ${fmt(S.match ? S.match.duration : 0)}`;
+      $('addMomentTime').textContent = fmt(S.t);
+      if (S.momentsDirty) renderMoments();
+      updateMomentsActive();
     }
     requestAnimationFrame(frame);
   }
@@ -668,7 +796,7 @@
   }
 
   function pushUndo() {
-    S.undo.push(JSON.stringify({ drawings: S.drawings, overrides: S.overrides }));
+    S.undo.push(JSON.stringify({ drawings: S.drawings, overrides: S.overrides, moments: S.moments }));
     if (S.undo.length > 100) S.undo.shift();
   }
   function undo() {
@@ -676,13 +804,22 @@
     if (!s) return;
     const o = JSON.parse(s);
     S.drawings = o.drawings; S.overrides = o.overrides;
-    S.dirty = true; S.lastBoardSec = -1;
+    if (o.moments) {
+      // preserva textos digitados depois do ponto de desfazer
+      const notes = new Map(S.moments.map((mo) => [mo.t, mo.note]));
+      S.moments = o.moments.map((mo) => ({ ...mo, note: notes.has(mo.t) ? notes.get(mo.t) : mo.note }));
+    }
+    S.dirty = true; S.lastBoardSec = -1; S.momentsDirty = true;
   }
   function commit(d) {
     pushUndo();
-    d.t = S.opts.pin && S.match ? Math.round(S.t) : null;
+    d.t = null;
+    if (S.opts.pin && S.match) {
+      d.t = ensureMoment(S.t).moment.t;
+    }
     S.drawings.push(d);
-    S.dirty = true;
+    S.dirty = true; S.momentsDirty = true;
+    if (d.t != null && $('tabMoments').hidden) showTab('moments');
   }
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -742,6 +879,7 @@
     if (idx >= 0) {
       if (!erasedThisStroke) { pushUndo(); erasedThisStroke = true; }
       S.drawings.splice(idx, 1); S.dirty = true;
+      pruneMoments();
     }
   }
 
@@ -776,7 +914,11 @@
   function seekFromEvent(e) {
     if (!S.match) return;
     const r = track.getBoundingClientRect();
-    S.t = clamp(((e.clientX - r.left) / r.width) * S.match.duration, 0, S.match.duration);
+    const px = e.clientX - r.left;
+    let t = clamp((px / r.width) * S.match.duration, 0, S.match.duration);
+    // perto de um marcador de momento: gruda no tempo exato dele
+    for (const mo of S.moments) if (Math.abs((mo.t / S.match.duration) * r.width - px) < 6) { t = mo.t; break; }
+    S.t = t;
     S.dirty = true;
   }
   track.addEventListener('pointerdown', (e) => { seeking = true; track.setPointerCapture(e.pointerId); seekFromEvent(e); });
@@ -843,17 +985,23 @@
   // ---------- Salvar / abrir / exportar ----------
   function snapshot() {
     return {
-      app: 'deadlock-minimapa-tatico', version: 1,
+      app: 'deadlock-minimapa-tatico', version: 2,
       match_id: S.match ? S.match.id : null, t: Math.round(S.t),
       drawings: S.drawings, overrides: S.overrides, selected: [...S.selected], opts: S.opts,
+      moments: S.moments,
     };
   }
   function applyRestore(o) {
     S.drawings = o.drawings || [];
     S.overrides = o.overrides || {};
     S.selected = new Set(o.selected || []);
+    // versão 1 não tinha momentos: recria a partir dos desenhos presos ao tempo
+    const ts = new Set(S.drawings.filter((d) => d.t != null).map((d) => d.t));
+    const ms = (o.moments || []).map((mo) => ({ t: mo.t, note: mo.note || '' }));
+    for (const t of ts) if (!ms.some((mo) => mo.t === t)) ms.push({ t, note: '' });
+    S.moments = ms.sort((a, b) => a.t - b.t);
     if (S.match && o.t != null) S.t = clamp(o.t, 0, S.match.duration);
-    S.dirty = true;
+    S.dirty = true; S.momentsDirty = true;
   }
   async function saveAnalysis() {
     const data = JSON.stringify(snapshot(), null, 1);
@@ -873,11 +1021,17 @@
     if (o.match_id) await loadMatch(o.match_id, o);
     else { applyRestore(o); setStatus('Análise aberta (sem partida).'); }
   }
+  // Exportar: com momentos, gera o zip; sem momentos (ou com Shift), a imagem atual.
+  function exportMain(onlyCurrent) {
+    if (S.moments.length && !onlyCurrent) return exportMomentsZip();
+    return exportPng();
+  }
+
   async function exportPng() {
     const size = 2048;
     const off = document.createElement('canvas');
     off.width = size; off.height = size;
-    render(off.getContext('2d'), size, true);
+    render(off.getContext('2d'), size, { bg: S.opts.chroma ? '#00ff00' : '#0d0f12', watermark: true });
     let url;
     try { url = off.toDataURL('image/png'); } catch (_) {
       setStatus('Não foi possível exportar a imagem aqui; use o app desktop.', true); return;
@@ -891,6 +1045,199 @@
   function download(name, href) {
     const a = document.createElement('a'); a.href = href; a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  // ---------- Exportar momentos (zip com um PNG por momento) ----------
+  const EXP_W = 1600;
+  function wrapLines(c, text, maxW) {
+    const out = [];
+    for (const para of String(text).split(/\r?\n/)) {
+      const words = para.split(/\s+/).filter(Boolean);
+      if (!words.length) { out.push(''); continue; }
+      let line = '';
+      for (const w of words) {
+        const test = line ? line + ' ' + w : w;
+        if (c.measureText(test).width <= maxW || !line) line = test;
+        else { out.push(line); line = w; }
+        while (c.measureText(line).width > maxW && line.length > 1) { // palavra maior que a linha
+          let cut = line.length - 1;
+          while (cut > 1 && c.measureText(line.slice(0, cut)).width > maxW) cut--;
+          out.push(line.slice(0, cut)); line = line.slice(cut);
+        }
+      }
+      out.push(line);
+    }
+    while (out.length && out[out.length - 1] === '') out.pop();
+    return out;
+  }
+  function teamScoreAt(t) {
+    const m = S.match;
+    const kills = [0, 0], souls = [0, 0];
+    for (const k of m.kills) { if (k.t > t) break; const kp = m.bySlot.get(k.killer); if (kp) kills[kp.team]++; }
+    for (const p of m.players) souls[p.team] += statsAt(p, t).nw;
+    return { kills, souls };
+  }
+  function renderMomentImage(mo, index, total) {
+    const W = EXP_W, HEAD = 92, PAD = 48, FOOT = 46;
+    const FONT = '"Segoe UI", system-ui, -apple-system, Roboto, sans-serif';
+    const meas = document.createElement('canvas').getContext('2d');
+    meas.font = `400 38px ${FONT}`;
+    const note = (mo.note || '').trim();
+    const lines = note ? wrapLines(meas, note, W - PAD * 2) : [];
+    const LH = 54;
+    const noteH = PAD * 2 + Math.max(1, lines.length) * LH;
+    const H = HEAD + W + noteH + FOOT;
+
+    const cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const c = cv.getContext('2d');
+    c.fillStyle = '#0d0f12'; c.fillRect(0, 0, W, H);
+
+    // Cabeçalho: tempo, número do momento e placar naquele instante
+    c.fillStyle = '#15181d'; c.fillRect(0, 0, W, HEAD);
+    c.textBaseline = 'middle'; c.textAlign = 'left';
+    c.fillStyle = '#e8c46a'; c.font = `700 46px ${FONT}`;
+    c.fillText(fmt(mo.t), PAD, HEAD / 2);
+    const tw = c.measureText(fmt(mo.t)).width;
+    c.fillStyle = '#8b8f98'; c.font = `500 28px ${FONT}`;
+    c.fillText(`Momento ${index + 1} de ${total}`, PAD + tw + 22, HEAD / 2 + 2);
+    const sc = teamScoreAt(mo.t);
+    c.textAlign = 'right';
+    const parts = [
+      [TEAM[0].name, TEAM[0].color, '600'], [`  ${sc.kills[0]} × ${sc.kills[1]}  `, '#e6e2d8', '700'], [TEAM[1].name, TEAM[1].color, '600'],
+      [`   ·   almas ${(sc.souls[0] / 1000).toFixed(1)}k × ${(sc.souls[1] / 1000).toFixed(1)}k`, '#8b8f98', '500'],
+    ];
+    let x = W - PAD;
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const [txt, col, wgt] = parts[i];
+      c.font = `${wgt} 28px ${FONT}`; c.fillStyle = col;
+      c.fillText(txt, x, HEAD / 2 + 2);
+      x -= c.measureText(txt).width;
+    }
+
+    // Mapa com os desenhos deste momento
+    c.save(); c.translate(0, HEAD);
+    render(c, W, { t: mo.t, momentT: mo.t, bg: '#0d0f12' });
+    c.restore();
+
+    // Texto do momento
+    const ny = HEAD + W;
+    c.fillStyle = '#15181d'; c.fillRect(0, ny, W, noteH);
+    c.fillStyle = '#e8c46a'; c.fillRect(0, ny, W, 4);
+    c.textAlign = 'left'; c.textBaseline = 'top';
+    if (lines.length) {
+      c.fillStyle = '#e6e2d8'; c.font = `400 38px ${FONT}`;
+      lines.forEach((ln, i) => c.fillText(ln, PAD, ny + PAD + i * LH));
+    } else {
+      c.fillStyle = '#5d626b'; c.font = `italic 400 34px ${FONT}`;
+      c.fillText('Sem anotação.', PAD, ny + PAD + 6);
+    }
+
+    // Rodapé
+    c.fillStyle = '#5d626b'; c.font = `400 22px ${FONT}`; c.textBaseline = 'middle';
+    c.fillText(`Partida ${S.match.id} · Deadlock Minimapa Tático`, PAD, H - FOOT / 2);
+    return cv;
+  }
+  function canvasBytes(cv) {
+    return new Promise((res, rej) => {
+      try {
+        cv.toBlob((b) => (b ? b.arrayBuffer().then((ab) => res(new Uint8Array(ab)), rej) : rej(new Error('toBlob falhou'))), 'image/png');
+      } catch (err) { rej(err); }
+    });
+  }
+
+  // Zip simples (sem compressão: PNG já é comprimido), sem dependências.
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(b) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < b.length; i++) c = CRC_TABLE[(c ^ b[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function makeZip(files) {
+    const enc = new TextEncoder();
+    const d = new Date();
+    const dosTime = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    const dosDate = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    const parts = [], central = [];
+    let offset = 0;
+    for (const f of files) {
+      const name = enc.encode(f.name);
+      const data = typeof f.data === 'string' ? enc.encode(f.data) : f.data;
+      const crc = crc32(data);
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+      lh.setUint16(10, dosTime, true); lh.setUint16(12, dosDate, true); lh.setUint32(14, crc, true);
+      lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true);
+      parts.push(new Uint8Array(lh.buffer), name, data);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+      ch.setUint16(12, dosTime, true); ch.setUint16(14, dosDate, true); ch.setUint32(16, crc, true);
+      ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, name.length, true);
+      ch.setUint32(42, offset, true);
+      central.push(new Uint8Array(ch.buffer), name);
+      offset += 30 + name.length + data.length;
+    }
+    const cdSize = central.reduce((a, b) => a + b.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+    end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+    const all = [...parts, ...central, new Uint8Array(end.buffer)];
+    const out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
+    let p = 0;
+    for (const a of all) { out.set(a, p); p += a.length; }
+    return out;
+  }
+
+  function momentsMarkdown() {
+    const m = S.match;
+    const out = [`# Partida ${m.id}: momentos`, '', `Duração: ${fmt(m.duration)} · ${S.moments.length} momento(s)`, ''];
+    S.moments.forEach((mo, i) => {
+      out.push(`## ${i + 1}. ${fmt(mo.t)}`, '', `Imagem: ${momentFileName(mo, i)}`, '');
+      out.push((mo.note || '').trim() || '_Sem anotação._', '');
+    });
+    return out.join('\n');
+  }
+  function momentFileName(mo, i) {
+    const [mm, ss] = fmt(mo.t).split(':');
+    return `${String(i + 1).padStart(2, '0')}_${mm}m${ss}s.png`;
+  }
+
+  let exporting = false;
+  async function exportMomentsZip() {
+    if (!S.match || !S.moments.length || exporting) return;
+    exporting = true;
+    try {
+      const files = [];
+      const total = S.moments.length;
+      for (let i = 0; i < total; i++) {
+        setStatus(`Gerando imagem ${i + 1} de ${total}…`);
+        await new Promise((r) => setTimeout(r, 0)); // deixa a interface respirar
+        const mo = S.moments[i];
+        files.push({ name: momentFileName(mo, i), data: await canvasBytes(renderMomentImage(mo, i, total)) });
+      }
+      files.push({ name: 'momentos.md', data: momentsMarkdown() });
+      files.push({ name: `analise-${S.match.id}.dlmap.json`, data: JSON.stringify(snapshot(), null, 1) });
+      const zip = makeZip(files);
+      const name = `momentos-${S.match.id}.zip`;
+      if (IS_DESKTOP) {
+        const p = await window.desktop.saveFile({ defaultName: name, data: zip, encoding: 'binary', filters: [{ name: 'Arquivo zip', extensions: ['zip'] }] });
+        setStatus(p ? `${total} momento(s) exportado(s) em ${p}` : 'Exportação cancelada.');
+      } else {
+        const url = URL.createObjectURL(new Blob([zip], { type: 'application/zip' }));
+        download(name, url);
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        setStatus(`${total} momento(s) exportado(s).`);
+      }
+    } catch (err) {
+      console.error(err);
+      setStatus('Não foi possível exportar: ' + (err && err.message ? err.message : err), true);
+    } finally {
+      exporting = false;
+    }
   }
 
   function rememberMatch(id) {
@@ -945,7 +1292,9 @@
     document.querySelectorAll('#toolButtons .tool').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
     $('width').addEventListener('input', (e) => { S.width = +e.target.value; });
     $('btnUndo').addEventListener('click', undo);
-    $('btnClear').addEventListener('click', () => { if (S.drawings.length) { pushUndo(); S.drawings = []; S.dirty = true; } });
+    $('btnClear').addEventListener('click', () => {
+      if (S.drawings.length) { pushUndo(); S.drawings = []; pruneMoments(); S.dirty = true; S.momentsDirty = true; }
+    });
     $('btnResetPos').addEventListener('click', () => { if (Object.keys(S.overrides).length) { pushUndo(); S.overrides = {}; S.dirty = true; S.lastBoardSec = -1; } });
     for (const [id, key] of [['optPin', 'pin'], ['optTrails', 'trails'], ['optDeaths', 'deaths'], ['optObjectives', 'objectives'], ['optNames', 'names'], ['optChroma', 'chroma']]) {
       $(id).addEventListener('change', (e) => { S.opts[key] = e.target.checked; syncOptsUI(); });
@@ -956,7 +1305,7 @@
     $('speed').addEventListener('change', (e) => { S.speed = +e.target.value; });
     $('btnSave').addEventListener('click', saveAnalysis);
     $('btnOpen').addEventListener('click', openAnalysis);
-    $('btnExport').addEventListener('click', exportPng);
+    $('btnExport').addEventListener('click', (e) => exportMain(e.shiftKey));
     $('btnStream').addEventListener('click', toggleStream);
     $('btnTop').addEventListener('click', async () => {
       if (!IS_DESKTOP) { setStatus('“Sempre no topo” funciona no app desktop.', true); return; }
@@ -967,7 +1316,36 @@
       const row = e.target.closest('.prow');
       if (row) { toggleSelect(+row.dataset.slot); return; }
       const ev = e.target.closest('[data-t]');
-      if (ev) seek(+ev.dataset.t - 5);
+      if (ev) { seek(+ev.dataset.t - 5); return; }
+      const tab = e.target.closest('.tab');
+      if (tab) { showTab(tab.dataset.tab); return; }
+      const mEl = e.target.closest('[data-mt]');
+      if (mEl && e.target.closest('.mgo')) { S.playing = false; updatePlayButton(); seek(+mEl.dataset.mt); return; }
+      if (mEl && e.target.closest('.mdel')) { deleteMoment(+mEl.dataset.mt); return; }
+    });
+    $('btnAddMoment').addEventListener('click', addMomentHere);
+    const mlist = $('momentList');
+    mlist.addEventListener('input', (e) => {
+      if (e.target.tagName !== 'TEXTAREA') return;
+      const mo = momentByT(+e.target.closest('[data-mt]').dataset.mt);
+      if (mo) mo.note = e.target.value;
+      autoGrow(e.target);
+      S.dirty = true;
+    });
+    // ao clicar no texto de um momento, o mapa vai para ele (para ver o que está descrevendo)
+    mlist.addEventListener('focusin', (e) => {
+      if (e.target.tagName !== 'TEXTAREA') return;
+      const t = +e.target.closest('[data-mt]').dataset.mt;
+      if (activeMomentT(S.t) !== t) { S.playing = false; updatePlayButton(); seek(t); }
+    });
+    // um momento que ficou sem texto e sem desenho some ao sair do campo
+    mlist.addEventListener('focusout', (e) => {
+      if (e.target.tagName !== 'TEXTAREA') return;
+      setTimeout(() => {
+        const before = S.moments.length;
+        pruneMoments();
+        if (S.moments.length !== before) S.dirty = true;
+      }, 0);
     });
 
     window.addEventListener('keydown', (e) => {
@@ -975,10 +1353,12 @@
       if (tag === 'input' && e.target.type !== 'checkbox' && e.target.type !== 'range') return;
       if (tag === 'select') return;
       const ctrl = e.ctrlKey || e.metaKey;
-      if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+      // Ctrl+S / Ctrl+E funcionam até digitando no texto de um momento
       if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); saveAnalysis(); return; }
+      if (ctrl && e.key.toLowerCase() === 'e') { e.preventDefault(); exportMain(e.shiftKey); return; }
+      if (tag === 'textarea') return;
+      if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
       if (ctrl && e.key.toLowerCase() === 'o') { e.preventDefault(); openAnalysis(); return; }
-      if (ctrl && e.key.toLowerCase() === 'e') { e.preventDefault(); exportPng(); return; }
       if (ctrl) return;
       const step = e.shiftKey ? 30 : 5;
       switch (e.key) {
@@ -989,6 +1369,9 @@
         case 'End': if (S.match) seek(S.match.duration); break;
         case 'f': case 'F': toggleStream(); break;
         case 'g': case 'G': e.preventDefault(); $('timeInput').focus(); break;
+        case '[': case 'PageUp': e.preventDefault(); jumpMoment(-1); break;
+        case ']': case 'PageDown': e.preventDefault(); jumpMoment(1); break;
+        case 'm': case 'M': e.preventDefault(); addMomentHere(); break;
         case 'Escape': S.draft = null; S.selected.clear(); S.dirty = true; S.lastBoardSec = -1; break;
         default: {
           const map = { v: 'move', p: 'pen', a: 'arrow', l: 'line', c: 'circle', r: 'rect', t: 'text', e: 'eraser' };
