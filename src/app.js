@@ -13,8 +13,9 @@
   ];
   const PALETTE = ['#ffd23f', '#ff4d4d', '#3ddc84', '#4cc9ff', '#ffffff', '#ff7ad9', '#ff9f1c', '#14161a'];
   // team_objective_id -> chave em /v1/assets/map objective_positions
-  const OBJ_KEYS = { 1: 'tier1_1', 3: 'tier1_3', 4: 'tier1_4', 5: 'tier2_1', 7: 'tier2_3', 8: 'tier2_4', 9: 'titan' };
-  const LANE_NAME = { 1: 'esquerda', 2: 'centro-esq.', 3: 'meio', 4: 'direita' };
+  const OBJ_KEYS = { 0: 'core', 1: 'tier1_1', 3: 'tier1_3', 4: 'tier1_4', 5: 'tier2_1', 7: 'tier2_3', 8: 'tier2_4', 9: 'titan' };
+  // Lanes pelas cores das ziplines no jogo: 1 = amarela, 3 = azul, 4 = verde
+  const LANE_NAME = { 1: 'lane amarela', 2: 'lane 2', 3: 'lane azul', 4: 'lane verde' };
   function objectiveName(id) {
     if (id === 0) return 'Patrono (núcleo)';
     if (id >= 1 && id <= 4) return `Guardião (${LANE_NAME[id]})`;
@@ -30,13 +31,13 @@
 
   // ---------- Estado ----------
   const S = {
-    mapData: null, heroes: new Map(), items: null,
+    mapData: null, heroes: new Map(), items: null, lanes: [], towers: [],
     match: null, t: 0, playing: false, speed: 4,
     tool: 'move', color: PALETTE[0], width: 4,
     drawings: [], undo: [], overrides: {}, selected: new Set(),
     moments: [], // [{ t: segundos, note: texto }]; desenhos com d.t pertencem ao momento t
     activeMomentT: undefined, momentsDirty: true,
-    opts: { pin: false, trails: true, deaths: true, objectives: true, names: false, chroma: false, layer: 'mid' },
+    opts: { pin: false, trails: true, deaths: true, objectives: true, lanes: true, names: false, chroma: false, layer: 'mid' },
     size: 600, draft: null, drag: null, dirty: true, lastBoardSec: -1,
   };
 
@@ -100,19 +101,51 @@
     const R = S.mapData.radius;
     return { u: 0.5 + x / (2 * R), v: 0.5 - y / (2 * R) };
   }
-  // Os marcadores de objetivo da API usam outro referencial; correção calibrada à mão.
+  // A API dá o canto superior esquerdo do marcador: o Patrono (core) mede 30% x 8% do
+  // minimapa e os demais 10% x 10%, então o centro é a posição + metade do tamanho.
   function objectiveToMap(team, id) {
-    if (id === 0) {
-      const ss = (S.mapData.entities && S.mapData.entities.base_sentries || []).filter((s) => s.team === team);
-      if (!ss.length) return null;
-      const x = ss.reduce((a, s) => a + s.position[0], 0) / ss.length;
-      const y = ss.reduce((a, s) => a + s.position[1], 0) / ss.length;
-      return worldToMap(x, y);
-    }
     const key = OBJ_KEYS[id];
     const p = key && S.mapData.objective_positions[`team${team}_${key}`];
     if (!p) return null;
-    return { u: 0.5 + (p.left_relative + 0.05 - 0.5) * 0.93, v: p.top_relative };
+    const core = id === 0;
+    return { u: p.left_relative + (core ? 0.15 : 0.05), v: p.top_relative + (core ? 0.04 : 0.05) };
+  }
+
+  // Torres do mapa (independe de partida: aparecem também sem partida carregada)
+  function buildTowers() {
+    S.towers = [];
+    for (const team of [0, 1]) {
+      for (const id of Object.keys(OBJ_KEYS).map(Number)) {
+        const pos = objectiveToMap(team, id);
+        if (pos) S.towers.push({ team, id, pos });
+      }
+    }
+  }
+
+  // Lanes: as ziplines da API são splines cúbicas. Cada trecho vai de P0[i] a P0[i+1];
+  // P2[i] é a alça de saída e P1[i+1] a de chegada (deslocamentos em relação ao ponto).
+  // Viram polilinhas em coordenadas do mapa (0..1), calculadas uma vez.
+  function buildLanes() {
+    S.lanes = [];
+    for (const z of S.mapData.zipline_paths || []) {
+      const o = z.origin, P0 = z.P0_points, P1 = z.P1_points, P2 = z.P2_points;
+      if (!o || !P0 || P0.length < 2 || !P1 || !P2) continue;
+      const W = (p) => worldToMap(o[0] + p[0], o[1] + p[1]);
+      const pts = [];
+      for (let i = 0; i < P0.length - 1; i++) {
+        const a = P0[i], b = P0[i + 1];
+        const c1 = [a[0] + P2[i][0], a[1] + P2[i][1]];
+        const c2 = [b[0] + P1[i + 1][0], b[1] + P1[i + 1][1]];
+        for (let s = i === 0 ? 0 : 1; s <= 12; s++) {
+          const t = s / 12, mt = 1 - t;
+          const x = mt * mt * mt * a[0] + 3 * mt * mt * t * c1[0] + 3 * mt * t * t * c2[0] + t * t * t * b[0];
+          const y = mt * mt * mt * a[1] + 3 * mt * mt * t * c1[1] + 3 * mt * t * t * c2[1] + t * t * t * b[1];
+          const m = W([x, y]);
+          pts.push([m.u, m.v]);
+        }
+      }
+      S.lanes.push({ color: z.color || '#888', pts });
+    }
   }
 
   // ---------- Assets ----------
@@ -120,6 +153,8 @@
     setStatus('Carregando mapa e heróis…');
     const [map, heroes] = await Promise.all([api('/v1/assets/map'), api('/v1/assets/heroes')]);
     S.mapData = map;
+    buildLanes();
+    buildTowers();
     for (const h of heroes) {
       const im = h.images || {};
       S.heroes.set(h.id, {
@@ -241,8 +276,10 @@
       .filter((o) => o.team_objective_id != null)
       .map((o) => ({ id: o.team_objective_id, team: o.team, t: o.destroyed_time_s || 0, pos: objectiveToMap(o.team, o.team_objective_id) }));
     const midBoss = (mi.mid_boss || []).map((b) => ({ t: b.destroyed_time_s, team: b.team_claimed }));
+    // quando cada torre caiu (0 = não caiu), para desenhar o estado no tempo escolhido
+    const towerFall = new Map(objectives.map((o) => [`${o.team}:${o.id}`, o.t]));
 
-    return { id: mi.match_id, duration, players, bySlot, kills, objectives, midBoss, winner: mi.winning_team };
+    return { id: mi.match_id, duration, players, bySlot, kills, objectives, midBoss, towerFall, winner: mi.winning_team };
   }
 
   // Os trajetos não têm carimbo de tempo: a amostra i nem sempre é o segundo i.
@@ -351,24 +388,24 @@
     const t = ex && ex.t != null ? ex.t : S.t;
     const unit = W / 1000;
 
-    if (m && S.opts.objectives) {
-      for (const o of m.objectives) {
-        if (!o.pos) continue;
-        const dead = o.t > 0 && o.t <= t;
-        const [x, y] = P(o.pos);
-        const r = (o.id === 0 || o.id === 9 ? 15 : 11) * unit;
-        c.save();
-        c.translate(x, y); c.rotate(Math.PI / 4);
-        c.fillStyle = dead ? 'rgba(60,60,60,0.85)' : TEAM[o.team].color;
-        c.strokeStyle = dead ? '#777' : '#0b0b0b';
-        c.lineWidth = 2 * unit;
-        c.fillRect(-r / 2, -r / 2, r, r); c.strokeRect(-r / 2, -r / 2, r, r);
-        c.restore();
-        if (dead) {
-          c.strokeStyle = '#bbb'; c.lineWidth = 1.5 * unit;
-          c.beginPath(); c.moveTo(x - r * 0.45, y - r * 0.45); c.lineTo(x + r * 0.45, y + r * 0.45);
-          c.moveTo(x + r * 0.45, y - r * 0.45); c.lineTo(x - r * 0.45, y + r * 0.45); c.stroke();
-        }
+    if (S.opts.lanes && S.lanes.length) {
+      c.save();
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      for (const ln of S.lanes) {
+        c.beginPath();
+        c.moveTo(ln.pts[0][0] * W, ln.pts[0][1] * W);
+        for (let i = 1; i < ln.pts.length; i++) c.lineTo(ln.pts[i][0] * W, ln.pts[i][1] * W);
+        c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 6 * unit; c.stroke(); // contorno para destacar no mapa
+        c.strokeStyle = ln.color; c.globalAlpha = 0.75; c.lineWidth = 3.4 * unit; c.stroke();
+        c.globalAlpha = 1;
+      }
+      c.restore();
+    }
+
+    if (S.opts.objectives && S.towers.length) {
+      for (const tw of S.towers) {
+        const fall = m && m.towerFall ? m.towerFall.get(`${tw.team}:${tw.id}`) : 0;
+        drawTower(c, tw, P(tw.pos), unit, !!(fall && fall <= t));
       }
     }
 
@@ -451,6 +488,35 @@
       c.font = `700 ${16 * unit}px system-ui, sans-serif`; c.textAlign = 'left'; c.textBaseline = 'top';
       c.fillStyle = 'rgba(0,0,0,0.6)'; c.fillRect(10 * unit, 10 * unit, 190 * unit, 26 * unit);
       c.fillStyle = '#fff'; c.fillText(`Partida ${m.id} · ${fmt(t)}`, 16 * unit, 15 * unit);
+    }
+    c.restore();
+  }
+
+  // Torre: Guardião (círculo), Walker (círculo maior com anel), Patrono (losango grande).
+  // Destruída: cinza com X, mantendo um contorno fino da cor do time.
+  function drawTower(c, tw, [x, y], unit, dead) {
+    const col = TEAM[tw.team].color;
+    const big = tw.id === 0 || tw.id === 9;
+    const walker = tw.id >= 5 && tw.id <= 8;
+    const r = (big ? 12 : walker ? 10 : 7.5) * unit;
+    c.save();
+    c.lineWidth = 2 * unit;
+    c.beginPath();
+    if (big) { c.moveTo(x, y - r * 1.25); c.lineTo(x + r * 1.25, y); c.lineTo(x, y + r * 1.25); c.lineTo(x - r * 1.25, y); c.closePath(); }
+    else c.arc(x, y, r, 0, Math.PI * 2);
+    c.fillStyle = dead ? '#3a3d43' : col;
+    c.strokeStyle = dead ? col : '#0b0b0b';
+    c.globalAlpha = dead ? 0.85 : 1;
+    c.fill(); c.stroke();
+    c.globalAlpha = 1;
+    if (walker && !dead) { // anel interno distingue o Walker do Guardião
+      c.strokeStyle = 'rgba(0,0,0,0.55)'; c.lineWidth = 1.6 * unit;
+      c.beginPath(); c.arc(x, y, r * 0.55, 0, Math.PI * 2); c.stroke();
+    }
+    if (dead) {
+      const s = r * 0.55;
+      c.strokeStyle = '#d0d0d0'; c.lineWidth = 1.8 * unit;
+      c.beginPath(); c.moveTo(x - s, y - s); c.lineTo(x + s, y + s); c.moveTo(x + s, y - s); c.lineTo(x - s, y + s); c.stroke();
     }
     c.restore();
   }
@@ -1274,7 +1340,7 @@
   }
   function syncOptsUI() {
     $('optPin').checked = S.opts.pin; $('optTrails').checked = S.opts.trails; $('optDeaths').checked = S.opts.deaths;
-    $('optObjectives').checked = S.opts.objectives; $('optNames').checked = S.opts.names; $('optChroma').checked = S.opts.chroma;
+    $('optObjectives').checked = S.opts.objectives; $('optLanes').checked = S.opts.lanes !== false; $('optNames').checked = S.opts.names; $('optChroma').checked = S.opts.chroma;
     $('optLayer').value = S.opts.layer;
     stage.classList.toggle('chroma', S.opts.chroma);
     if (S.mapData) preload(mapImageUrl());
@@ -1300,7 +1366,7 @@
       if (S.drawings.length) { pushUndo(); S.drawings = []; pruneMoments(); S.dirty = true; S.momentsDirty = true; }
     });
     $('btnResetPos').addEventListener('click', () => { if (Object.keys(S.overrides).length) { pushUndo(); S.overrides = {}; S.dirty = true; S.lastBoardSec = -1; } });
-    for (const [id, key] of [['optPin', 'pin'], ['optTrails', 'trails'], ['optDeaths', 'deaths'], ['optObjectives', 'objectives'], ['optNames', 'names'], ['optChroma', 'chroma']]) {
+    for (const [id, key] of [['optPin', 'pin'], ['optTrails', 'trails'], ['optDeaths', 'deaths'], ['optObjectives', 'objectives'], ['optLanes', 'lanes'], ['optNames', 'names'], ['optChroma', 'chroma']]) {
       $(id).addEventListener('change', (e) => { S.opts[key] = e.target.checked; syncOptsUI(); });
     }
     $('optLayer').addEventListener('change', (e) => { S.opts.layer = e.target.value; syncOptsUI(); });

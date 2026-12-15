@@ -38,8 +38,8 @@ select, input[type=text], input:not([type]) { background: var(--panel2); border:
 .tool { width: 52px; height: 44px; font-size: 18px; position: relative; padding: 0; }
 .tool span { position: absolute; right: 4px; bottom: 2px; font-size: 9px; color: var(--muted); }
 .tool.active { border-color: var(--accent); background: #2b2616; }
-.tool-group.colors > button { flex: 0 0 26px; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid #3a404b; }
-.tool-group.colors > button.active { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.25); }
+#colors > button { flex: 0 0 26px; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid #3a404b; }
+#colors > button.active { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.25); }
 .mini { font-size: 11px; color: var(--muted); width: 100%; }
 #width { width: 100%; }
 .tool-group > button:not(.tool) { flex: 1 1 100%; text-align: left; }

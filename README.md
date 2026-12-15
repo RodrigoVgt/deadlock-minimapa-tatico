@@ -88,13 +88,22 @@ O app guarda sozinho o seu trabalho a cada 2 segundos e também ao fechar. Isso 
 
 Para guardar uma análise em definitivo, ou mandar para alguém, use **Salvar**.
 
+### Lanes e torres
+
+O mapa mostra as três lanes (amarela, azul e verde, as cores das ziplines no jogo) e as torres de cada time no tempo escolhido:
+- **Guardião:** círculo.
+- **Walker:** círculo com anel.
+- **Patrono:** losango.
+
+Uma torre derrubada fica cinza com um X. Os dois itens podem ser ligados e desligados em **Torres** e **Lanes**, e aparecem mesmo sem partida carregada, para montar estratégias. Os dados da partida trazem só quando cada torre caiu, não a vida dela ao longo do tempo, então não dá para mostrar a vida atual.
+
 ## O que os dados permitem (e o que não)
 
 - **Posição:** uma amostra por segundo por jogador, com interpolação entre amostras. Movimentos muito rápidos (lutas, dashes) ficam suavizados.
 - **Vida:** a API só diz se o jogador está vivo ou morto.
 - **Fora dos dados da API:** creeps, uso de habilidades, pings com posição e sentinelas. Para isso seria preciso ler o arquivo de replay (`.dem`) com um parser como o Boon (Python/Rust) ou o deadem (JavaScript).
 - **Alinhamento no tempo:** os trajetos de alguns jogadores andam um pouco fora do relógio da partida. O app corrige isso alinhando as mortes registradas com as quedas de vida do trajeto, como a documentação da API recomenda.
-- **Marcadores de objetivo:** a posição de Guardiões, Walkers e Patrono foi calibrada à mão a partir dos dados da API. Pode haver um pequeno desvio.
+- **Torres:** a posição segue a regra da documentação da API, e cada torre cai exatamente sobre a sua lane. A vida das torres ao longo do tempo não vem nos dados, só o momento em que caíram.
 - **Mapa:** o app usa sempre a versão mais recente do mapa. Partidas de patches antigos podem não bater 100% com o mapa atual.
 
 ## Estrutura
