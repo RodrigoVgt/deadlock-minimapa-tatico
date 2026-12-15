@@ -10,7 +10,23 @@
     "dist:mac": "electron-builder --mac dmg",
     "dist:linux": "electron-builder --linux AppImage"
   },
-  "author": "",
+  "author": "rodrigovgt",
+  "homepage": "https://github.com/RodrigoVgt/deadlock-minimapa-tatico#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/RodrigoVgt/deadlock-minimapa-tatico.git"
+  },
+  "bugs": {
+    "url": "https://github.com/RodrigoVgt/deadlock-minimapa-tatico/issues"
+  },
+  "keywords": [
+    "deadlock",
+    "minimap",
+    "replay",
+    "electron",
+    "stream",
+    "obs"
+  ],
   "license": "MIT",
   "devDependencies": {
     "electron": "^33.2.0",

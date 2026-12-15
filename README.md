@@ -1,8 +1,16 @@
-# Deadlock Minimapa Tático (protótipo)
+# Deadlock Minimapa Tático
 
 App desktop (Windows, Mac e Linux) para rever qualquer partida de Deadlock num minimapa 2D, com desenhos e anotações por cima. Feito para análise ao vivo em stream.
 
 Os dados vêm da Deadlock API (https://deadlock-api.com), um projeto da comunidade. O app não tem vínculo com a Valve.
+
+![O app com uma partida carregada, lanes, torres e a Timeline de momentos](docs/app.jpg)
+
+<img src="docs/exportacao.jpg" alt="Um momento exportado: tempo e placar, mapa com desenho e o texto embaixo" width="360" align="right" />
+
+**Exemplo de exportação:** cada momento vira uma imagem com o tempo, o placar daquele instante, o mapa com os desenhos e o texto.
+
+<br clear="right" />
 
 ## Como rodar
 
@@ -113,6 +121,13 @@ Uma torre derrubada fica cinza com um X. Os dois itens podem ser ligados e desli
 - **Alinhamento no tempo:** os trajetos de alguns jogadores andam um pouco fora do relógio da partida. O app corrige isso alinhando as mortes registradas com as quedas de vida do trajeto, como a documentação da API recomenda.
 - **Torres:** a posição segue a regra da documentação da API, e cada torre cai exatamente sobre a sua lane. A vida das torres ao longo do tempo não vem nos dados, só o momento em que caíram.
 - **Mapa:** o app usa sempre a versão mais recente do mapa. Partidas de patches antigos podem não bater 100% com o mapa atual.
+
+## Licença e créditos
+
+O código é distribuído sob a licença MIT (veja [LICENSE](LICENSE)).
+
+- **Deadlock:** o nome, o mapa e as imagens de heróis e itens pertencem à Valve. O app baixa essas imagens da Deadlock API enquanto roda; elas não fazem parte deste repositório.
+- **Dados:** os dados das partidas vêm da [Deadlock API](https://deadlock-api.com), um projeto da comunidade.
 
 ## Estrutura
 
