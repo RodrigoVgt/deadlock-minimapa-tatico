@@ -37,7 +37,7 @@
     drawings: [], undo: [], overrides: {}, selected: new Set(),
     moments: [], // [{ t: segundos, note: texto }]; desenhos com d.t pertencem ao momento t
     activeMomentT: undefined, momentsDirty: true,
-    opts: { pin: false, trails: true, deaths: true, objectives: true, lanes: true, names: false, chroma: false, layer: 'mid' },
+    opts: { pin: true, trails: true, deaths: true, objectives: true, lanes: true, names: false, chroma: false, layer: 'mid' },
     size: 600, draft: null, drag: null, dirty: true, lastBoardSec: -1,
   };
 
@@ -585,11 +585,29 @@
     const { moment } = ensureMoment(S.t);
     S.t = moment.t; S.playing = false; updatePlayButton();
     if (!S.opts.pin) { S.opts.pin = true; syncOptsUI(); }
+    // desenhos soltos feitos neste mesmo tempo (com "Prender" desligado) entram no momento
+    let adopted = 0;
+    for (const d of S.drawings) {
+      if (d.t == null && d.at != null && Math.abs(d.at - moment.t) <= MOMENT_SNAP) { d.t = moment.t; adopted++; }
+    }
+    if (adopted) setStatus(`${adopted} desenho${adopted === 1 ? '' : 's'} feito${adopted === 1 ? '' : 's'} neste tempo entr${adopted === 1 ? 'ou' : 'aram'} no momento ${fmt(moment.t)}.`);
     showTab('moments');
     S.momentsDirty = true; S.dirty = true;
     renderMoments();
     const ta = document.querySelector(`#momentList [data-mt="${moment.t}"] textarea`);
     if (ta) ta.focus();
+  }
+  // Desenhos fixos (sem momento) aparecem em todos os tempos; este botão os prende ao momento atual.
+  function looseDrawings() { return S.drawings.filter((d) => d.t == null); }
+  function adoptLooseHere() {
+    const loose = looseDrawings();
+    if (!S.match || !loose.length) return;
+    pushUndo();
+    const { moment } = ensureMoment(S.t);
+    for (const d of loose) d.t = moment.t;
+    S.t = moment.t; S.playing = false; updatePlayButton();
+    S.momentsDirty = true; S.dirty = true;
+    setStatus(`${loose.length} desenho${loose.length === 1 ? '' : 's'} fixo${loose.length === 1 ? '' : 's'} agora pertence${loose.length === 1 ? '' : 'm'} ao momento ${fmt(moment.t)}.`);
   }
   function jumpMoment(dir) {
     if (!S.moments.length) return;
@@ -754,8 +772,14 @@
     $('momentCount').textContent = S.moments.length ? `(${S.moments.length})` : '';
     const list = $('momentList');
     if ($('tabMoments').hidden) return;
+    const nLoose = looseDrawings().length;
+    const looseBox = $('looseBox');
+    looseBox.hidden = !(nLoose && S.match);
+    if (nLoose) {
+      looseBox.querySelector('span').textContent = `${nLoose} desenho${nLoose === 1 ? '' : 's'} fixo${nLoose === 1 ? '' : 's'}, feito${nLoose === 1 ? '' : 's'} com "Prender" desligado. Aparece${nLoose === 1 ? '' : 'm'} em todos os tempos e em todas as imagens exportadas.`;
+    }
     if (!S.moments.length) {
-      list.innerHTML = '<div class="empty">Nenhum momento ainda.<br>Vá até um tempo e clique em <b>+ Momento</b>, ou ligue “Prender desenho ao momento” e desenhe no mapa. Cada momento guarda os desenhos e um texto, e vira uma imagem no Exportar.</div>';
+      list.innerHTML = '<div class="empty">Nenhum momento ainda.<br>Vá até um tempo e aperte <b>M</b> (ou <b>+ Momento</b>), ou simplesmente desenhe no mapa. Cada momento guarda os desenhos e um texto, e vira uma imagem no Exportar.</div>';
       return;
     }
     const counts = new Map();
@@ -884,6 +908,7 @@
   function commit(d) {
     pushUndo();
     d.t = null;
+    d.at = S.match ? Math.round(S.t) : null; // tempo em que foi desenhado
     if (S.opts.pin && S.match) {
       d.t = ensureMoment(S.t).moment.t;
     }
@@ -948,7 +973,7 @@
     const idx = S.drawings.findIndex((d) => drawingVisible(d) && hitDrawing(d, pt));
     if (idx >= 0) {
       if (!erasedThisStroke) { pushUndo(); erasedThisStroke = true; }
-      S.drawings.splice(idx, 1); S.dirty = true;
+      S.drawings.splice(idx, 1); S.dirty = true; S.momentsDirty = true;
       pruneMoments();
     }
   }
@@ -1394,6 +1419,7 @@
       if (mEl && e.target.closest('.mdel')) { deleteMoment(+mEl.dataset.mt); return; }
     });
     $('btnAddMoment').addEventListener('click', addMomentHere);
+    $('btnAdoptLoose').addEventListener('click', adoptLooseHere);
     const mlist = $('momentList');
     mlist.addEventListener('input', (e) => {
       if (e.target.tagName !== 'TEXTAREA') return;

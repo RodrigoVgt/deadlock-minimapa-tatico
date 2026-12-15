@@ -66,9 +66,10 @@ No Mac, use `npm run dist:mac`; no Linux, `npm run dist:linux`.
 
 Um **momento** é um instante da partida que guarda desenhos e um texto. Ele funciona como um slide.
 
-- **Criar:** aperte **M**, ou clique em **+ Momento** na aba **Timeline** (painel da direita). Outro jeito é ligar "Prender desenho ao momento" e desenhar: o desenho cria um momento no tempo atual. Desenhar a até 2 s de um momento existente acrescenta o desenho a ele.
+- **Criar:** é só desenhar. Com "Prender desenho ao momento" ligado (o padrão), o desenho cria um momento no tempo atual, e desenhar a até 2 s de um momento existente acrescenta o desenho a ele. Também dá para apertar **M** ou clicar em **+ Momento** na aba **Timeline** (painel da direita). Se você desenhou com "Prender" desligado e depois apertou M no mesmo tempo, esses desenhos entram no momento.
 - **Escrever:** cada momento tem um campo de texto na aba Timeline. Clicar no texto leva o mapa até aquele momento.
-- **Ver:** o mapa mostra só os desenhos do momento mais próximo do tempo atual, dentro de ±8 s. Desenhos feitos com "Prender" desligado são globais e aparecem sempre.
+- **Ver:** o mapa mostra só os desenhos do momento mais próximo do tempo atual, dentro de ±8 s.
+- **Desenhos fixos:** os feitos com "Prender" desligado aparecem em todos os tempos e em todas as imagens exportadas. A aba Timeline avisa quando existem e tem o botão **Prender ao momento atual**, que leva todos eles para o momento do tempo em que você está.
 - **Navegar:** [ e ] pulam entre os momentos. Os marcadores amarelos na barra de tempo mostram o texto ao passar o mouse, e clicar perto de um deles vai para o tempo exato.
 - **Apagar:** a lixeira do momento apaga ele e os desenhos dele (Ctrl+Z desfaz). Um momento sem desenho e sem texto some sozinho.
 
