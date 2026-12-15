@@ -150,6 +150,8 @@
   async function loadMatch(id, restore) {
     id = String(id).trim();
     if (!/^\d+$/.test(id)) { setStatus('O ID da partida deve ser só números.', true); return; }
+    autosaveTick(); // guarda o trabalho da partida atual antes de trocar
+    hideRestoreOffer();
     try {
       if (!S.mapData) await loadAssets();
       setStatus(`Carregando partida ${id}…`);
@@ -175,6 +177,8 @@
       $('matchInput').value = id;
       S.lastBoardSec = -1; S.dirty = true;
       updatePlayButton();
+      autosaveLastSig = JSON.stringify(snapshot());
+      if (!restore) offerRestore(id, false);
     } catch (err) {
       console.error(err);
       setStatus(err.message || String(err), true);
@@ -1390,6 +1394,114 @@
     setTimeout(resize, 0);
   }
 
+  // ---------- Salvamento automático ----------
+  // Uma sessão por partida (as 10 mais recentes), gravada a cada 2 s se algo mudou e ao fechar.
+  // No app desktop vai para um arquivo do app; no navegador, para o localStorage.
+  const AUTOSAVE_KEY = 'autosave-v1';
+  const AUTOSAVE_MAX = 10;
+  let autosaveStore = { last: null, sessions: {} };
+  let autosaveLoaded = false;
+  let autosaveLastSig = '';
+  let restoreOffer = null; // { id, snap } enquanto a faixa de recuperação está aberta
+
+  async function autosaveRead() {
+    try {
+      const txt = IS_DESKTOP && window.desktop.autosaveRead
+        ? await window.desktop.autosaveRead()
+        : localStorage.getItem(AUTOSAVE_KEY);
+      const o = txt ? JSON.parse(txt) : null;
+      if (o && o.sessions) return o;
+    } catch (_) { /* arquivo ausente ou inválido: começa vazio */ }
+    return { last: null, sessions: {} };
+  }
+  function autosavePersist(sync) {
+    const txt = JSON.stringify(autosaveStore);
+    try {
+      if (IS_DESKTOP && window.desktop.autosaveWrite) {
+        if (sync) window.desktop.autosaveWriteSync(txt);
+        else window.desktop.autosaveWrite(txt);
+      } else {
+        localStorage.setItem(AUTOSAVE_KEY, txt);
+      }
+    } catch (err) { console.error('autosave', err); }
+  }
+  const hasContent = (snap) => !!(snap && ((snap.drawings || []).length || (snap.moments || []).length || Object.keys(snap.overrides || {}).length));
+
+  function autosaveTick(sync) {
+    if (!autosaveLoaded || !S.match) return;
+    const key = String(S.match.id);
+    // não sobrescreve a sessão guardada enquanto o usuário não decidiu se quer recuperá-la
+    if (restoreOffer && restoreOffer.id === key) return;
+    const snap = snapshot();
+    const sig = JSON.stringify(snap);
+    if (sig === autosaveLastSig) return;
+    autosaveLastSig = sig;
+    if (hasContent(snap)) {
+      autosaveStore.sessions[key] = { savedAt: Date.now(), snapshot: snap };
+      autosaveStore.last = key;
+    } else if (autosaveStore.sessions[key]) {
+      delete autosaveStore.sessions[key]; // apagou tudo: não há o que recuperar
+    } else {
+      return;
+    }
+    const keys = Object.keys(autosaveStore.sessions).sort((a, b) => autosaveStore.sessions[b].savedAt - autosaveStore.sessions[a].savedAt);
+    for (const k of keys.slice(AUTOSAVE_MAX)) delete autosaveStore.sessions[k];
+    autosavePersist(sync);
+  }
+
+  function describeSession(sess) {
+    const s = sess.snapshot;
+    const nm = (s.moments || []).length, nd = (s.drawings || []).length;
+    const d = new Date(sess.savedAt);
+    const today = new Date().toDateString() === d.toDateString();
+    const when = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + (today ? '' : ' de ' + d.toLocaleDateString('pt-BR'));
+    const parts = [];
+    if (nm) parts.push(`${nm} momento${nm === 1 ? '' : 's'}`);
+    if (nd) parts.push(`${nd} desenho${nd === 1 ? '' : 's'}`);
+    return { what: parts.join(', ') || 'posições alteradas', when };
+  }
+  // atStartup: oferece a última sessão ao abrir o app; senão, a da partida que acabou de carregar
+  function offerRestore(id, atStartup) {
+    const sess = autosaveStore.sessions[String(id)];
+    if (!sess || !hasContent(sess.snapshot)) return;
+    restoreOffer = { id: String(id), snap: sess.snapshot, atStartup };
+    const { what, when } = describeSession(sess);
+    $('restoreText').textContent = atStartup
+      ? `Há uma análise não salva da partida ${id} (${what}, às ${when}).`
+      : `Esta partida tem uma análise guardada (${what}, às ${when}).`;
+    $('restoreNo').textContent = atStartup ? 'Descartar' : 'Começar do zero';
+    $('restoreBar').hidden = false;
+  }
+  function hideRestoreOffer() { restoreOffer = null; $('restoreBar').hidden = true; }
+
+  $('restoreYes').addEventListener('click', async () => {
+    if (!restoreOffer) return;
+    const { id, snap } = restoreOffer;
+    hideRestoreOffer();
+    if (snap.opts) { Object.assign(S.opts, snap.opts); syncOptsUI(); }
+    if (S.match && String(S.match.id) === id) {
+      applyRestore(snap);
+      S.lastBoardSec = -1;
+    } else {
+      await loadMatch(id, snap);
+    }
+    autosaveLastSig = '';
+    if (S.moments.length) showTab('moments');
+    setStatus(`Análise da partida ${id} recuperada.`);
+  });
+  $('restoreNo').addEventListener('click', () => {
+    if (!restoreOffer) return;
+    const { id } = restoreOffer;
+    hideRestoreOffer();
+    delete autosaveStore.sessions[id];
+    if (autosaveStore.last === id) autosaveStore.last = null;
+    autosavePersist(false);
+    autosaveLastSig = '';
+  });
+
+  setInterval(() => autosaveTick(false), 2000);
+  window.addEventListener('beforeunload', () => autosaveTick(true));
+
   // ---------- Início ----------
   buildUI();
   setTool('move');
@@ -1397,5 +1509,10 @@
   resize();
   requestAnimationFrame(frame);
   loadAssets().catch((err) => setStatus('Não consegui carregar o mapa: ' + err.message, true));
+  autosaveRead().then((store) => {
+    autosaveStore = store;
+    autosaveLoaded = true;
+    if (!S.match && store.last) offerRestore(store.last, true);
+  });
   window.__minimap = { S, loadMatch, parseTime }; // útil para depuração no DevTools
 })();

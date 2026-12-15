@@ -78,6 +78,16 @@ Um **momento** é um instante da partida que guarda desenhos e um texto. Ele fun
 - a análise `.dlmap.json`, que dá para reabrir no app com **Abrir**.
 - **Salvar análise:** grava num `.json` o ID da partida, os desenhos, as posições arrastadas e o momento atual. Dá para preparar antes da live e abrir na hora.
 
+### Salvamento automático
+
+O app guarda sozinho o seu trabalho a cada 2 segundos e também ao fechar. Isso inclui momentos, textos, desenhos, posições arrastadas e o tempo em que você estava. Fica guardada uma sessão por partida, das 10 partidas mais recentes.
+
+- **Ao abrir o app:** se ficou algo não salvo, aparece uma faixa em cima do mapa com **Recuperar** e **Descartar**.
+- **Ao carregar uma partida que tem trabalho guardado:** a faixa oferece **Recuperar** ou **Começar do zero**. Trocar de partida não apaga o trabalho da anterior.
+- **Onde fica:** `%APPDATA%\Deadlock Minimapa Tático\autosave.json` no Windows.
+
+Para guardar uma análise em definitivo, ou mandar para alguém, use **Salvar**.
+
 ## O que os dados permitem (e o que não)
 
 - **Posição:** uma amostra por segundo por jogador, com interpolação entre amostras. Movimentos muito rápidos (lutas, dashes) ficam suavizados.

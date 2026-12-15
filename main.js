@@ -3,6 +3,7 @@
 const { app, BrowserWindow, ipcMain, dialog, session, Menu } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
+const fsSync = require('fs');
 
 let win;
 
@@ -77,6 +78,38 @@ ipcMain.handle('open-file', async (_e, { filters }) => {
   });
   if (canceled || !filePaths.length) return null;
   return fs.readFile(filePaths[0], 'utf8');
+});
+
+// ---- Salvamento automático ----
+// Fica em <userData>/autosave.json (no Windows: %APPDATA%\Deadlock Minimapa Tático\autosave.json).
+// Grava num .tmp e renomeia, para um fechamento no meio da escrita não corromper o arquivo.
+const autosavePath = () => path.join(app.getPath('userData'), 'autosave.json');
+let autosaveQueue = Promise.resolve();
+
+ipcMain.handle('autosave-read', async () => {
+  try { return await fs.readFile(autosavePath(), 'utf8'); } catch (_) { return null; }
+});
+
+ipcMain.handle('autosave-write', (_e, txt) => {
+  autosaveQueue = autosaveQueue.then(async () => {
+    const f = autosavePath();
+    await fs.writeFile(f + '.tmp', txt, 'utf8');
+    await fs.rename(f + '.tmp', f);
+  }).catch((err) => console.error('autosave', err));
+  return autosaveQueue.then(() => true);
+});
+
+// Versão síncrona, usada ao fechar a janela (não dá tempo de esperar uma promessa).
+ipcMain.on('autosave-write-sync', (e, txt) => {
+  try {
+    const f = autosavePath();
+    fsSync.writeFileSync(f + '.tmp', txt, 'utf8');
+    fsSync.renameSync(f + '.tmp', f);
+    e.returnValue = true;
+  } catch (err) {
+    console.error('autosave', err);
+    e.returnValue = false;
+  }
 });
 
 ipcMain.handle('toggle-always-on-top', () => {
