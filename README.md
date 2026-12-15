@@ -33,6 +33,8 @@ No Mac, use `npm run dist:mac`; no Linux, `npm run dist:linux`.
    - as bolinhas roxas são o Mid Boss.
 
    Passe o mouse sobre a timeline para ver o que aconteceu em cada momento.
+   Para ir direto a um tempo, clique no relógio ao lado do play (ou aperte **G**), digite o tempo e aperte Enter.
+   Formatos aceitos: `12:30`, `12` (minutos), `1230`, `12m30s` e `45s`. Esc cancela.
 3. Desenhe com as ferramentas da esquerda e arraste os bonecos para simular jogadas. Um boneco arrastado fica parado até você clicar em **↺ Posições**.
 4. Clique num jogador, no mapa ou no placar, para destacá-lo. Com alguém destacado, o rastro mostra só os jogadores destacados.
 
@@ -42,6 +44,7 @@ No Mac, use `npm run dist:mac`; no Linux, `npm run dist:linux`.
 |---|---|
 | Espaço | Play / pausa |
 | ← / → | Volta / avança 5 s (com Shift: 30 s) |
+| G | Digitar um tempo para ir até ele (ex.: 12:30 e Enter) |
 | V P A L C R T E | Mover, Caneta, Seta, Linha, Círculo, Retângulo, Texto, Borracha |
 | Ctrl+Z | Desfazer |
 | Ctrl+S / Ctrl+O | Salvar / abrir análise |

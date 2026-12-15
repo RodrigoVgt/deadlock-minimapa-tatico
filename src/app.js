@@ -612,7 +612,9 @@
       renderTrack();
       renderBoard(false);
       $('clock').textContent = fmt(S.t);
-      $('timeLabel').textContent = `${fmt(S.t)} / ${fmt(S.match ? S.match.duration : 0)}`;
+      const ti = $('timeInput');
+      if (document.activeElement !== ti) ti.value = fmt(S.t); // não sobrescreve enquanto o usuário digita
+      $('timeTotal').textContent = `/ ${fmt(S.match ? S.match.duration : 0)}`;
     }
     requestAnimationFrame(frame);
   }
@@ -794,6 +796,43 @@
   track.addEventListener('pointerleave', () => { $('trackTip').style.display = 'none'; });
 
   function seek(t) { if (!S.match) return; S.t = clamp(t, 0, S.match.duration); S.dirty = true; }
+
+  // Aceita "12:30", "12" (minutos), "1230" (mmss), "12m30s", "12m", "45s".
+  function parseTime(str) {
+    const s = String(str).trim().toLowerCase().replace(/\s+/g, '').replace(/[.,;]/g, ':');
+    if (!s) return null;
+    let m;
+    if ((m = s.match(/^(\d{1,3}):(\d{1,2})$/))) return +m[2] < 60 ? +m[1] * 60 + +m[2] : null;
+    if ((m = s.match(/^(\d{1,3})m(?:(\d{1,2})s?)?$/))) return (m[2] && +m[2] >= 60) ? null : +m[1] * 60 + (+m[2] || 0);
+    if ((m = s.match(/^(\d{1,5})s$/))) return +m[1];
+    if (/^\d{1,2}$/.test(s)) return +s * 60;
+    if (/^\d{3,4}$/.test(s)) { const ss = +s.slice(-2); return ss < 60 ? +s.slice(0, -2) * 60 + ss : null; }
+    return null;
+  }
+
+  const timeInput = $('timeInput');
+  function timeInputInvalid(msg) {
+    timeInput.classList.remove('invalid');
+    void timeInput.offsetWidth; // reinicia a animação
+    timeInput.classList.add('invalid');
+    setStatus(msg, true);
+  }
+  timeInput.addEventListener('focus', () => { timeInput.classList.remove('invalid'); timeInput.select(); });
+  timeInput.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!S.match) { timeInputInvalid('Carregue uma partida antes de escolher o tempo.'); return; }
+      const t = parseTime(timeInput.value);
+      if (t == null) { timeInputInvalid('Tempo inválido. Use 12:30, 12 (minutos) ou 1230.'); return; }
+      if (t > S.match.duration) setStatus(`A partida dura ${fmt(S.match.duration)}; fui para o final.`);
+      seek(t);
+      timeInput.blur();
+    } else if (e.key === 'Escape') {
+      timeInput.blur();
+    }
+  });
+  timeInput.addEventListener('blur', () => { timeInput.classList.remove('invalid'); S.dirty = true; });
   function togglePlay() {
     if (!S.match) return;
     if (S.t >= S.match.duration) S.t = 0;
@@ -949,6 +988,7 @@
         case 'Home': seek(0); break;
         case 'End': if (S.match) seek(S.match.duration); break;
         case 'f': case 'F': toggleStream(); break;
+        case 'g': case 'G': e.preventDefault(); $('timeInput').focus(); break;
         case 'Escape': S.draft = null; S.selected.clear(); S.dirty = true; S.lastBoardSec = -1; break;
         default: {
           const map = { v: 'move', p: 'pen', a: 'arrow', l: 'line', c: 'circle', r: 'rect', t: 'text', e: 'eraser' };
@@ -974,5 +1014,5 @@
   resize();
   requestAnimationFrame(frame);
   loadAssets().catch((err) => setStatus('Não consegui carregar o mapa: ' + err.message, true));
-  window.__minimap = { S, loadMatch }; // útil para depuração no DevTools
+  window.__minimap = { S, loadMatch, parseTime }; // útil para depuração no DevTools
 })();

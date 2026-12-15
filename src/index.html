@@ -90,7 +90,11 @@
       <option value="16">16×</option>
       <option value="32">32×</option>
     </select>
-    <span id="timeLabel" class="time">00:00 / 00:00</span>
+    <span class="time">
+      <input id="timeInput" class="time-input" value="00:00" spellcheck="false" autocomplete="off"
+             title="Digite um tempo e Enter para ir até ele (atalho G). Ex.: 12:30, 12 (minutos) ou 1230" />
+      <span id="timeTotal">/ 00:00</span>
+    </span>
     <div id="trackWrap"><canvas id="track"></canvas><div id="trackTip" class="tip"></div></div>
   </footer>
 </div>
