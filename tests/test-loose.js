@@ -23,7 +23,7 @@ w.fetch = async (url) => ({
   json: async () => (url.includes('/assets/map') ? { radius: 10752, images: { mid: 'x.png' }, objective_positions: {} } : []),
 });
 let saved = null;
-w.desktop = { isElectron: true, saveFile: async (o) => { saved = o; return 'C:/teste/momentos.zip'; } };
+w.desktop = { isElectron: true, saveFile: async (o) => { saved = o; return 'momentos.zip'; /* caminho simulado do "salvar como" */ } };
 
 w.eval(appJs);
 

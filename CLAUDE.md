@@ -7,7 +7,7 @@ Leia isto antes de mexer no código. Este guia resume o que já foi verificado e
 **Deadlock Minimapa Tático** é um app desktop em Electron que reproduz uma partida de Deadlock num minimapa 2D, a partir do ID da partida. Por cima do mapa dá para desenhar, escrever e exportar os momentos da partida como imagens. O público é um streamer que analisa partidas ao vivo.
 
 - **Repositório:** https://github.com/RodrigoVgt/deadlock-minimapa-tatico (público, licença MIT).
-- **Cópia local do dono:** `D:\programas\Deadlock Minimap` (Windows). Ela é mantida igual ao GitHub.
+- **Cópia local do dono:** ele mantém um clone no Windows, em `D:\programas\Deadlock Minimap`, igual ao GitHub. Isso é só referência para quem trabalha com ele: o projeto não depende de nenhum caminho fixo e roda de qualquer pasta, inclusive com espaços e acentos no nome.
 - **Idioma:** interface, README, mensagens de commit e conversa com o dono em **português do Brasil**. Os nomes no código ficam em inglês.
 - **Commits:** autor `rodrigovgt <20096660+RodrigoVgt@users.noreply.github.com>`. **Nunca** use o e-mail pessoal do dono: o histórico foi reescrito para tirá-lo.
 
@@ -124,7 +124,7 @@ As imagens ficam em `https://assets-bucket.deadlock-api.com/...`, **sem cabeçal
 ### Formatos persistidos
 
 - **Análise (`.dlmap.json`, `snapshot()`):** `{ app, version: 2, match_id, t, drawings, overrides, selected, opts, moments, images: {id: dataURL} }`. `applyRestore` aceita a versão 1, recriando momentos a partir de `d.t`.
-- **Salvamento automático:** `<userData>/autosave.json`, que no Windows fica em `%APPDATA%\Deadlock Minimapa Tático\autosave.json`.
+- **Salvamento automático:** `<userData>/autosave.json` (`app.getPath('userData')`). No Windows fica em `%APPDATA%\Deadlock Minimapa Tático\`, no macOS em `~/Library/Application Support/Deadlock Minimapa Tático/` e no Linux em `~/.config/Deadlock Minimapa Tático/`.
   - Conteúdo: `{ last, sessions: { [matchId]: { savedAt, snapshot } } }`, uma sessão por partida, das 10 mais recentes.
   - Grava a cada 2 s se a assinatura mudou e de forma síncrona no `beforeunload`. A escrita é atômica (`.tmp` + `rename`).
   - Enquanto a faixa "Recuperar" estiver aberta para uma partida, a sessão dela não é sobrescrita.
@@ -162,7 +162,7 @@ npm test      # roda todas as baterias (~30 s)
 - `window.desktop` é falso, para simular salvar e o salvamento automático.
 - `window.__minimap` (`S`, `loadMatch`, `parseTime`) serve para inspecionar o estado.
 
-Por isso os testes não validam o visual nem a API real.
+Por isso os testes não validam o visual nem a API real. Eles também não dependem de caminhos nem do sistema: localizam o projeto pela própria pasta `tests/`, não usam a rede nem comandos externos, e rodam de qualquer pasta.
 
 **Para ver o app real com a API** (sem Electron): abra no Chrome uma URL de `assets-bucket.deadlock-api.com`, para que as imagens sejam da mesma origem e o canvas não fique contaminado. Monte o `index.html` e o `styles.css` na página e rode `app.js` via `eval`. A partida `153765007` (41:40, ranked) é boa para testes. Nessa página, `#app` precisa de `width: 100vw` (peculiaridade da página de imagem do Chrome, não do app).
 

@@ -100,7 +100,10 @@ O app guarda sozinho o seu trabalho a cada 2 segundos e também ao fechar. Isso 
 
 - **Ao abrir o app:** se ficou algo não salvo, aparece uma faixa em cima do mapa com **Recuperar** e **Descartar**.
 - **Ao carregar uma partida que tem trabalho guardado:** a faixa oferece **Recuperar** ou **Começar do zero**. Trocar de partida não apaga o trabalho da anterior.
-- **Onde fica:** `%APPDATA%\Deadlock Minimapa Tático\autosave.json` no Windows.
+- **Onde fica:** no arquivo `autosave.json`, dentro da pasta de dados do app:
+  - Windows: `%APPDATA%\Deadlock Minimapa Tático\`
+  - macOS: `~/Library/Application Support/Deadlock Minimapa Tático/`
+  - Linux: `~/.config/Deadlock Minimapa Tático/`
 
 Para guardar uma análise em definitivo, ou mandar para alguém, use **Salvar**.
 

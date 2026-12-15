@@ -36,7 +36,7 @@ w.ResizeObserver = class { observe() {} };
 w.TextEncoder = TextEncoder;
 w.fetch = async (url) => ({ ok: true, status: 200, json: async () => (url.includes('/assets/map') ? { radius: 10752, images: { mid: 'x.png' }, objective_positions: {"team0_core":{"left_relative":0.2905,"top_relative":0.92},"team1_core":{"left_relative":0.4095,"top_relative":0},"team0_titan":{"left_relative":0.3905,"top_relative":0.8236},"team1_titan":{"left_relative":0.5095,"top_relative":0.0757},"team0_tier2_1":{"left_relative":0.1583,"top_relative":0.6702},"team0_tier2_3":{"left_relative":0.3901,"top_relative":0.6115},"team0_tier2_4":{"left_relative":0.7117,"top_relative":0.6853},"team1_tier2_1":{"left_relative":0.1981,"top_relative":0.2164},"team1_tier2_3":{"left_relative":0.5099,"top_relative":0.2885},"team1_tier2_4":{"left_relative":0.7497,"top_relative":0.2279},"team0_tier1_1":{"left_relative":0.069,"top_relative":0.5363},"team0_tier1_3":{"left_relative":0.45,"top_relative":0.5333},"team0_tier1_4":{"left_relative":0.7774,"top_relative":0.5423},"team1_tier1_1":{"left_relative":0.1226,"top_relative":0.3577},"team1_tier1_3":{"left_relative":0.45,"top_relative":0.3667}}, zipline_paths: [{"origin":[-1280,-10774,1472],"color":"#29b1cc","P0_points":[[0,0,0],[0,1158,288],[0,1847,708],[1200,9000,0],[2560,21000,0]],"P1_points":[[0,0,0],[0,-328,-148],[0,-328,-240],[-600,-2500,0],[0,-2000,0]],"P2_points":[[16,606,26],[0,430,186],[0,430,265],[600,2500,0],[0,0,0]]}] } : []) });
 let saved = null;
-w.desktop = { isElectron: true, saveFile: async (o) => { saved = o; return 'C:/x.zip'; } };
+w.desktop = { isElectron: true, saveFile: async (o) => { saved = o; return 'momentos.zip'; /* caminho simulado do "salvar como" */ } };
 w.eval(appJs);
 
 (async () => {

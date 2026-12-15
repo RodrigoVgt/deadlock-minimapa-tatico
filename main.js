@@ -81,7 +81,8 @@ ipcMain.handle('open-file', async (_e, { filters }) => {
 });
 
 // ---- Salvamento automático ----
-// Fica em <userData>/autosave.json (no Windows: %APPDATA%\Deadlock Minimapa Tático\autosave.json).
+// Fica em <userData>/autosave.json, a pasta de dados que o Electron escolhe em cada sistema
+// (ex.: Windows %APPDATA%\Deadlock Minimapa Tático; macOS ~/Library/Application Support/...; Linux ~/.config/...).
 // Grava num .tmp e renomeia, para um fechamento no meio da escrita não corromper o arquivo.
 const autosavePath = () => path.join(app.getPath('userData'), 'autosave.json');
 let autosaveQueue = Promise.resolve();
