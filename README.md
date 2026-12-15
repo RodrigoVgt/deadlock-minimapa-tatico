@@ -1,0 +1,86 @@
+# Deadlock Minimapa Tático (protótipo)
+
+App desktop (Windows, Mac e Linux) para rever qualquer partida de Deadlock num minimapa 2D, com desenhos e anotações por cima. Feito para análise ao vivo em stream.
+
+Os dados vêm da Deadlock API (https://deadlock-api.com), um projeto da comunidade. O app não tem vínculo com a Valve.
+
+## Como rodar
+
+Você precisa do Node.js 20 ou mais novo (https://nodejs.org).
+
+```bash
+npm install
+npm start
+```
+
+### Gerar o executável (.exe portátil para Windows)
+
+Rode no próprio Windows:
+
+```bash
+npm run dist
+```
+
+O `.exe` fica na pasta `dist/`. É só copiar e abrir, não precisa instalar.
+No Mac, use `npm run dist:mac`; no Linux, `npm run dist:linux`.
+
+## Como usar
+
+1. Cole o ID da partida no topo e clique em **Carregar**. O ID aparece no histórico de partidas do jogo, ou em sites como Statlocker e Tracklock.
+2. Use a timeline embaixo para ir a qualquer momento:
+   - os riscos em cima são abates, na cor de quem matou;
+   - os losangos embaixo são objetivos derrubados;
+   - as bolinhas roxas são o Mid Boss.
+
+   Passe o mouse sobre a timeline para ver o que aconteceu em cada momento.
+3. Desenhe com as ferramentas da esquerda e arraste os bonecos para simular jogadas. Um boneco arrastado fica parado até você clicar em **↺ Posições**.
+4. Clique num jogador, no mapa ou no placar, para destacá-lo. Com alguém destacado, o rastro mostra só os jogadores destacados.
+
+### Atalhos
+
+| Tecla | Ação |
+|---|---|
+| Espaço | Play / pausa |
+| ← / → | Volta / avança 5 s (com Shift: 30 s) |
+| V P A L C R T E | Mover, Caneta, Seta, Linha, Círculo, Retângulo, Texto, Borracha |
+| Ctrl+Z | Desfazer |
+| Ctrl+S / Ctrl+O | Salvar / abrir análise |
+| Ctrl+E | Exportar PNG (2048×2048) |
+| F | Modo stream (só mapa e timeline) |
+| Esc | Cancelar desenho e limpar destaque |
+
+### Recursos para stream
+
+- **Modo stream (F):** esconde os painéis e deixa só o mapa e a timeline. Fica bom para capturar a janela no OBS.
+- **Fundo verde (OBS):** fundo chroma key para recortar o mapa no OBS.
+- **📌 Topo:** mantém a janela sempre por cima das outras.
+- **Prender desenho ao momento:** o desenho só aparece perto do segundo em que foi feito (±8 s) e ganha um marcador amarelo na timeline. Serve para preparar uma análise e depois dar play.
+- **Salvar análise:** grava num `.json` o ID da partida, os desenhos, as posições arrastadas e o momento atual. Dá para preparar antes da live e abrir na hora.
+
+## O que os dados permitem (e o que não)
+
+- **Posição:** uma amostra por segundo por jogador, com interpolação entre amostras. Movimentos muito rápidos (lutas, dashes) ficam suavizados.
+- **Vida:** a API só diz se o jogador está vivo ou morto.
+- **Fora dos dados da API:** creeps, uso de habilidades, pings com posição e sentinelas. Para isso seria preciso ler o arquivo de replay (`.dem`) com um parser como o Boon (Python/Rust) ou o deadem (JavaScript).
+- **Alinhamento no tempo:** os trajetos de alguns jogadores andam um pouco fora do relógio da partida. O app corrige isso alinhando as mortes registradas com as quedas de vida do trajeto, como a documentação da API recomenda.
+- **Marcadores de objetivo:** a posição de Guardiões, Walkers e Patrono foi calibrada à mão a partir dos dados da API. Pode haver um pequeno desvio.
+- **Mapa:** o app usa sempre a versão mais recente do mapa. Partidas de patches antigos podem não bater 100% com o mapa atual.
+
+## Estrutura
+
+```
+main.js       processo principal do Electron (janela, salvar/abrir, sempre no topo)
+preload.js    ponte segura entre a interface e o sistema
+src/
+  index.html  layout
+  styles.css  visual
+  app.js      lógica: API, conversão de coordenadas, renderização, desenho, timeline, placar
+```
+
+## Ideias para as próximas versões
+
+- Ler o `.dem` para ter posição por tick, habilidades e sentinelas
+- Modo prancheta: adicionar bonecos de qualquer herói sem precisar de partida
+- Camadas de desenho com nome, para ligar e desligar
+- Lista de partidas recentes de um jogador (pelo Steam ID)
+- Atalhos globais, que funcionam com o jogo em foco

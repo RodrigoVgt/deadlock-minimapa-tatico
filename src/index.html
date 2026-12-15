@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' https: data: blob:; connect-src https://api.deadlock-api.com; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+  <title>Deadlock Minimapa Tático</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div id="app">
+  <!-- Barra superior -->
+  <header id="topbar">
+    <div class="brand"><span class="brand-mark">◆</span> Minimapa Tático</div>
+    <form id="loadForm" class="load">
+      <input id="matchInput" list="recentMatches" placeholder="ID da partida (ex: 153765007)" autocomplete="off" inputmode="numeric" />
+      <datalist id="recentMatches"></datalist>
+      <button type="submit" class="primary">Carregar</button>
+    </form>
+    <div id="status" class="status">Digite o ID de uma partida para começar.</div>
+    <div class="spacer"></div>
+    <button id="btnOpen" title="Abrir análise salva (Ctrl+O)">Abrir</button>
+    <button id="btnSave" title="Salvar análise: partida + desenhos (Ctrl+S)">Salvar</button>
+    <button id="btnExport" title="Exportar imagem do mapa (Ctrl+E)">Exportar PNG</button>
+    <button id="btnTop" title="Manter a janela sempre no topo">📌 Topo</button>
+    <button id="btnStream" title="Modo stream: só o mapa e a timeline (F)">🎥 Stream</button>
+  </header>
+
+  <!-- Ferramentas -->
+  <aside id="tools">
+    <div class="tool-group" id="toolButtons">
+      <button data-tool="move" class="tool active" title="Mover bonecos (V)">✋<span>V</span></button>
+      <button data-tool="pen" class="tool" title="Caneta (P)">✏️<span>P</span></button>
+      <button data-tool="arrow" class="tool" title="Seta (A)">➜<span>A</span></button>
+      <button data-tool="line" class="tool" title="Linha (L)">╱<span>L</span></button>
+      <button data-tool="circle" class="tool" title="Círculo (C)">◯<span>C</span></button>
+      <button data-tool="rect" class="tool" title="Retângulo (R)">▭<span>R</span></button>
+      <button data-tool="text" class="tool" title="Texto (T)">T<span>T</span></button>
+      <button data-tool="eraser" class="tool" title="Borracha (E)">⌫<span>E</span></button>
+    </div>
+    <div class="tool-group colors" id="colors"></div>
+    <div class="tool-group">
+      <label class="mini">Espessura</label>
+      <input id="width" type="range" min="2" max="14" value="4" />
+    </div>
+    <div class="tool-group">
+      <button id="btnUndo" title="Desfazer (Ctrl+Z)">↶ Desfazer</button>
+      <button id="btnClear" title="Apagar todos os desenhos">🗑 Limpar</button>
+      <button id="btnResetPos" title="Devolver bonecos às posições reais">↺ Posições</button>
+    </div>
+    <div class="tool-group toggles">
+      <label><input type="checkbox" id="optPin" /> Prender desenho ao momento</label>
+      <label><input type="checkbox" id="optTrails" checked /> Rastro (15 s)</label>
+      <label><input type="checkbox" id="optDeaths" checked /> Mortes</label>
+      <label><input type="checkbox" id="optObjectives" checked /> Objetivos</label>
+      <label><input type="checkbox" id="optNames" /> Nomes</label>
+      <label><input type="checkbox" id="optChroma" /> Fundo verde (OBS)</label>
+      <label class="mini">Camada do mapa</label>
+      <select id="optLayer">
+        <option value="mid">Padrão</option>
+        <option value="mid_tunnels">Túneis</option>
+        <option value="rat_tunnels">Túneis subterrâneos</option>
+      </select>
+    </div>
+  </aside>
+
+  <!-- Mapa -->
+  <main id="stage">
+    <canvas id="map"></canvas>
+    <input id="textInput" type="text" placeholder="Texto e Enter" />
+    <div id="clock" class="clock">00:00</div>
+    <div id="hint" class="hint"></div>
+  </main>
+
+  <!-- Placar -->
+  <aside id="board">
+    <div id="team0" class="team"></div>
+    <div id="team1" class="team"></div>
+    <div id="eventLog" class="events"></div>
+  </aside>
+
+  <!-- Timeline -->
+  <footer id="timeline">
+    <button id="btnPlay" class="play" title="Play/Pausa (Espaço)">▶</button>
+    <select id="speed" title="Velocidade">
+      <option value="1">1×</option>
+      <option value="2">2×</option>
+      <option value="4" selected>4×</option>
+      <option value="8">8×</option>
+      <option value="16">16×</option>
+      <option value="32">32×</option>
+    </select>
+    <span id="timeLabel" class="time">00:00 / 00:00</span>
+    <div id="trackWrap"><canvas id="track"></canvas><div id="trackTip" class="tip"></div></div>
+  </footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

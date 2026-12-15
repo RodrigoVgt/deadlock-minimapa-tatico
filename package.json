@@ -1,0 +1,31 @@
+{
+  "name": "deadlock-minimap-tatico",
+  "productName": "Deadlock Minimapa Tático",
+  "version": "0.1.0",
+  "description": "Replay 2D de partidas de Deadlock com desenho e anotações, para análise e stream.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable",
+    "dist:mac": "electron-builder --mac dmg",
+    "dist:linux": "electron-builder --linux AppImage"
+  },
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "gg.deadlock.minimapa.tatico",
+    "productName": "Deadlock Minimapa Tatico",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*"
+    ],
+    "win": {
+      "target": "portable"
+    }
+  }
+}
