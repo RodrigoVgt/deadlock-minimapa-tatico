@@ -138,6 +138,7 @@ src/
   index.html  layout
   styles.css  visual
   app.js      lógica: API, conversão de coordenadas, renderização, desenho, timeline, placar
+CLAUDE.md     guia do projeto para agentes de IA (Claude Code e similares)
 ```
 
 ## Ideias para as próximas versões
