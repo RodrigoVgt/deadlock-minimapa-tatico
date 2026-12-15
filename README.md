@@ -68,6 +68,12 @@ Um **momento** é um instante da partida que guarda desenhos e um texto. Ele fun
 
 - **Criar:** é só desenhar. Com uma partida carregada, todo desenho pertence ao momento do tempo atual: se já houver um momento a até 2 s, o desenho entra nele; senão, nasce um momento novo. Também dá para criar um momento vazio, para escrever antes de desenhar, apertando **M** ou clicando em **+ Momento** na aba **Timeline** (painel da direita).
 - **Escrever:** cada momento tem um campo de texto na aba Timeline. Clicar no texto leva o mapa até aquele momento.
+- **Imagem:** cada momento pode ter uma imagem, como um print do jogo. Há três jeitos de anexar:
+  - **Ctrl+V no texto do momento.**
+  - **Arrastar um arquivo** para o cartão do momento.
+  - **Escolher um arquivo** pelo link do cartão.
+
+  Ctrl+V fora de qualquer campo também funciona: a imagem vai para o momento atual ou cria um. Colar outra imagem substitui a anterior, e o ✕ remove (Ctrl+Z desfaz). A imagem é reduzida para até 1600 px de largura e salva em JPEG, para não pesar.
 - **Ver:** o mapa mostra só os desenhos do momento mais próximo do tempo atual, dentro de ±8 s.
 - **Exportar ou não:** cada momento tem a caixa **exportar**, que já vem marcada. Desmarcado, o momento continua no app (fica esmaecido na lista e com o marcador vazado na barra de tempo), mas não entra no Exportar. **Exportar todos** marca ou desmarca todos de uma vez, e o botão Exportar mostra quantos vão sair.
 - **Desenhos sem momento:** análises de versões anteriores podem ter desenhos fixos, que aparecem em todos os tempos. A aba Timeline avisa quando eles existem e tem o botão **Prender ao momento atual**. Sem partida carregada, os desenhos também ficam fixos, porque não há tempo.
@@ -75,7 +81,7 @@ Um **momento** é um instante da partida que guarda desenhos e um texto. Ele fun
 - **Apagar:** a lixeira do momento apaga ele e os desenhos dele (Ctrl+Z desfaz). Um momento sem desenho e sem texto some sozinho.
 
 **Exportar** (Ctrl+E) gera um `.zip` com os momentos marcados com "exportar":
-- um PNG por momento (`01_15m20s.png`, …). Cada PNG tem um cabeçalho com o tempo e o placar daquele instante (abates e almas), o mapa com os desenhos do momento e o texto embaixo;
+- um PNG por momento (`01_15m20s.png`, …). Cada PNG tem um cabeçalho com o tempo e o placar daquele instante (abates e almas), a imagem anexada (se houver), o mapa com os desenhos do momento e o texto embaixo;
 - `momentos.md`, um roteiro com o tempo e o texto de cada momento;
 - a análise `.dlmap.json`, que dá para reabrir no app com **Abrir**.
 - **Salvar análise:** grava num `.json` o ID da partida, os desenhos, as posições arrastadas e o momento atual. Dá para preparar antes da live e abrir na hora.

@@ -35,7 +35,8 @@
     match: null, t: 0, playing: false, speed: 4,
     tool: 'move', color: PALETTE[0], width: 4,
     drawings: [], undo: [], overrides: {}, selected: new Set(),
-    moments: [], // [{ t: segundos, note: texto }]; desenhos com d.t pertencem ao momento t
+    moments: [], // [{ t: segundos, note, export, imageId }]; desenhos com d.t pertencem ao momento t
+    imgStore: new Map(), // imageId -> data URL (fora dos momentos, para o desfazer ficar leve)
     activeMomentT: undefined, momentsDirty: true,
     opts: { trails: true, deaths: true, objectives: true, lanes: true, names: false, chroma: false, layer: 'mid' },
     size: 600, draft: null, drag: null, dirty: true, lastBoardSec: -1,
@@ -202,7 +203,7 @@
       const names = new Map((steam || []).map((s) => [s.account_id, s.personaname]));
       S.match = processMatch(mi, names);
       S.t = 0; S.playing = false; S.drawings = []; S.undo = []; S.overrides = {}; S.selected.clear();
-      S.moments = []; S.momentsDirty = true;
+      S.moments = []; S.momentsDirty = true; S.imgStore = new Map();
       if (restore) applyRestore(restore);
       for (const p of S.match.players) { preload(p.hero.token); preload(p.hero.icon); }
       for (const p of S.match.players) for (const it of p.items) { const a = S.items.get(it.id); if (a) preload(a.img); }
@@ -570,7 +571,7 @@
   function pruneMoments() {
     const used = new Set(S.drawings.filter((d) => d.t != null).map((d) => d.t));
     const before = S.moments.length;
-    S.moments = S.moments.filter((mo) => used.has(mo.t) || (mo.note && mo.note.trim()));
+    S.moments = S.moments.filter((mo) => used.has(mo.t) || (mo.note && mo.note.trim()) || mo.imageId);
     if (S.moments.length !== before) S.momentsDirty = true;
   }
   function deleteMoment(t) {
@@ -596,6 +597,71 @@
     const ta = document.querySelector(`#momentList [data-mt="${moment.t}"] textarea`);
     if (ta) ta.focus();
   }
+  // ---------- Imagem anexada ao momento (uma por momento) ----------
+  // Reduzida para no máximo 1600 px de largura (a largura da exportação) e salva em JPEG,
+  // para não pesar no salvamento automático nem no arquivo da análise.
+  const IMG_MAX_W = 1600, IMG_MAX_H = 2000;
+  async function imageFileToDataURL(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const k = Math.min(1, IMG_MAX_W / img.naturalWidth, IMG_MAX_H / img.naturalHeight);
+      const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const c = cv.getContext('2d');
+      c.fillStyle = '#0d0f12'; c.fillRect(0, 0, w, h); // fundo para PNG com transparência
+      c.drawImage(img, 0, 0, w, h);
+      return cv.toDataURL('image/jpeg', 0.88);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  function imageFromTransfer(dt) {
+    if (!dt) return null;
+    for (const it of dt.items || []) if (it.kind === 'file' && /^image\//.test(it.type)) return it.getAsFile();
+    for (const f of dt.files || []) if (/^image\//.test(f.type)) return f;
+    return null;
+  }
+  // t: tempo do momento (se ele não existir mais, ou t for null, usa/cria o momento em atT).
+  // A imagem é lida antes; o momento só é escolhido depois, quando ela já está pronta.
+  async function setMomentImage(t, file, atT) {
+    if (!file || !S.match) return;
+    setStatus('Anexando imagem…');
+    let data;
+    try { data = await imageFileToDataURL(file); } catch (err) {
+      console.error(err);
+      setStatus('Não consegui ler essa imagem.', true);
+      return;
+    }
+    if (!S.match) return;
+    pushUndo();
+    let mo = t != null ? momentByT(t) : null;
+    if (!mo) mo = ensureMoment(t != null ? t : atT).moment;
+    const id = 'img-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    S.imgStore.set(id, data);
+    mo.imageId = id;
+    S.momentsDirty = true; S.dirty = true;
+    showTab('moments');
+    setStatus(`Imagem anexada ao momento ${fmt(mo.t)}.`);
+  }
+  function removeMomentImage(t) {
+    const mo = momentByT(t);
+    if (!mo || !mo.imageId) return;
+    pushUndo();
+    mo.imageId = null; // a imagem fica no imgStore para o Ctrl+Z conseguir trazer de volta
+    S.momentsDirty = true; S.dirty = true;
+    setStatus(`Imagem removida do momento ${fmt(t)}.`);
+  }
+  // Ctrl+V fora de um campo: vai para o momento ativo, ou cria um no tempo atual
+  function pasteImageHere(file) {
+    if (!S.match) { setStatus('Carregue uma partida antes de anexar imagens.', true); return; }
+    const t = activeMomentT(S.t);
+    setMomentImage(t === undefined ? null : t, file, S.t);
+  }
+
   // Desenhos fixos (sem momento) aparecem em todos os tempos; este botão os prende ao momento atual.
   function looseDrawings() { return S.drawings.filter((d) => d.t == null); }
   function adoptLooseHere() {
@@ -800,7 +866,10 @@
           <label class="mexp" title="Incluir este momento no Exportar"><input type="checkbox" ${exp ? 'checked' : ''}> exportar</label>
           <button class="mdel" title="Apagar este momento e os desenhos dele">🗑</button>
         </div>
-        <textarea rows="2" placeholder="O que acontece aqui? Este texto vai embaixo da imagem exportada.">${esc(mo.note || '')}</textarea>
+        <textarea rows="2" placeholder="O que acontece aqui? Este texto vai embaixo da imagem exportada. Ctrl+V aqui cola uma imagem.">${esc(mo.note || '')}</textarea>
+        ${mo.imageId && S.imgStore.has(mo.imageId)
+          ? `<div class="mimg"><img src="${S.imgStore.get(mo.imageId)}" alt="Imagem do momento" title="Vai acima do mapa na imagem exportada"><button class="mimg-del" title="Remover imagem">✕</button></div>`
+          : `<div class="mimg-hint">Imagem: cole com Ctrl+V, arraste um arquivo ou <button class="mimg-add">escolha</button></div>`}
       </div>`;
     }).join('');
     list.querySelectorAll('textarea').forEach(autoGrow);
@@ -1098,6 +1167,7 @@
       match_id: S.match ? S.match.id : null, t: Math.round(S.t),
       drawings: S.drawings, overrides: S.overrides, selected: [...S.selected], opts: S.opts,
       moments: S.moments,
+      images: Object.fromEntries(S.moments.filter((mo) => mo.imageId && S.imgStore.has(mo.imageId)).map((mo) => [mo.imageId, S.imgStore.get(mo.imageId)])),
     };
   }
   function applyRestore(o) {
@@ -1106,7 +1176,11 @@
     S.selected = new Set(o.selected || []);
     // versão 1 não tinha momentos: recria a partir dos desenhos presos ao tempo
     const ts = new Set(S.drawings.filter((d) => d.t != null).map((d) => d.t));
-    const ms = (o.moments || []).map((mo) => ({ t: mo.t, note: mo.note || '', export: mo.export !== false }));
+    S.imgStore = new Map(Object.entries(o.images || {}));
+    const ms = (o.moments || []).map((mo) => ({
+      t: mo.t, note: mo.note || '', export: mo.export !== false,
+      imageId: mo.imageId && S.imgStore.has(mo.imageId) ? mo.imageId : null,
+    }));
     for (const t of ts) if (!ms.some((mo) => mo.t === t)) ms.push({ t, note: '', export: true });
     S.moments = ms.sort((a, b) => a.t - b.t);
     if (S.match && o.t != null) S.t = clamp(o.t, 0, S.match.duration);
@@ -1193,8 +1267,20 @@
     for (const p of m.players) souls[p.team] += statsAt(p, t).nw;
     return { kills, souls };
   }
-  function renderMomentImage(mo, index, total) {
+  function loadDataImage(src) {
+    return new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+  }
+  function renderMomentImage(mo, index, total, attached) {
     const W = EXP_W, HEAD = 92, PAD = 48, FOOT = 46;
+    // imagem anexada: na largura total se couber; menor que isso, centralizada com margem
+    let att = null;
+    if (attached && attached.naturalWidth) {
+      const k = Math.min(1, W / attached.naturalWidth);
+      const dw = Math.round(attached.naturalWidth * k), dh = Math.round(attached.naturalHeight * k);
+      const pad = dw < W ? 24 : 0;
+      att = { img: attached, dw, dh, pad, h: dh + pad * 2 };
+    }
+    const ATT = att ? att.h + 4 : 0; // + faixa separadora
     const FONT = '"Segoe UI", system-ui, -apple-system, Roboto, sans-serif';
     const meas = document.createElement('canvas').getContext('2d');
     meas.font = `400 38px ${FONT}`;
@@ -1202,7 +1288,7 @@
     const lines = note ? wrapLines(meas, note, W - PAD * 2) : [];
     const LH = 54;
     const noteH = PAD * 2 + Math.max(1, lines.length) * LH;
-    const H = HEAD + W + noteH + FOOT;
+    const H = HEAD + ATT + W + noteH + FOOT;
 
     const cv = document.createElement('canvas');
     cv.width = W; cv.height = H;
@@ -1231,13 +1317,20 @@
       x -= c.measureText(txt).width;
     }
 
+    // Imagem anexada ao momento
+    if (att) {
+      c.fillStyle = '#111419'; c.fillRect(0, HEAD, W, att.h);
+      c.drawImage(att.img, Math.round((W - att.dw) / 2), HEAD + att.pad, att.dw, att.dh);
+      c.fillStyle = '#2a2f38'; c.fillRect(0, HEAD + att.h, W, 4);
+    }
+
     // Mapa com os desenhos deste momento
-    c.save(); c.translate(0, HEAD);
+    c.save(); c.translate(0, HEAD + ATT);
     render(c, W, { t: mo.t, momentT: mo.t, bg: '#0d0f12' });
     c.restore();
 
     // Texto do momento
-    const ny = HEAD + W;
+    const ny = HEAD + ATT + W;
     c.fillStyle = '#15181d'; c.fillRect(0, ny, W, noteH);
     c.fillStyle = '#e8c46a'; c.fillRect(0, ny, W, 4);
     c.textAlign = 'left'; c.textBaseline = 'top';
@@ -1335,7 +1428,8 @@
         setStatus(`Gerando imagem ${i + 1} de ${total}…`);
         await new Promise((r) => setTimeout(r, 0)); // deixa a interface respirar
         const mo = list[i];
-        files.push({ name: momentFileName(mo, i), data: await canvasBytes(renderMomentImage(mo, i, total)) });
+        const attached = mo.imageId && S.imgStore.has(mo.imageId) ? await loadDataImage(S.imgStore.get(mo.imageId)) : null;
+        files.push({ name: momentFileName(mo, i), data: await canvasBytes(renderMomentImage(mo, i, total, attached)) });
       }
       files.push({ name: 'momentos.md', data: momentsMarkdown() });
       files.push({ name: `analise-${S.match.id}.dlmap.json`, data: JSON.stringify(snapshot(), null, 1) });
@@ -1472,9 +1566,56 @@
       if (activeMomentT(S.t) !== t) { S.playing = false; updatePlayButton(); seek(t); }
     });
     // um momento que ficou sem texto e sem desenho some ao sair do campo
+    mlist.addEventListener('paste', (e) => {
+      const file = imageFromTransfer(e.clipboardData);
+      const el = e.target.closest && e.target.closest('[data-mt]');
+      if (!file || !el) return; // texto: comportamento normal
+      e.preventDefault();
+      setMomentImage(+el.dataset.mt, file);
+    });
+    mlist.addEventListener('dragover', (e) => {
+      if (!e.target.closest('[data-mt]')) return;
+      e.preventDefault();
+      e.target.closest('[data-mt]').classList.add('dropping');
+    });
+    mlist.addEventListener('dragleave', (e) => {
+      const el = e.target.closest && e.target.closest('[data-mt]');
+      if (el) el.classList.remove('dropping');
+    });
+    mlist.addEventListener('drop', (e) => {
+      const el = e.target.closest('[data-mt]');
+      if (!el) return;
+      e.preventDefault();
+      el.classList.remove('dropping');
+      const file = imageFromTransfer(e.dataTransfer);
+      if (file) setMomentImage(+el.dataset.mt, file);
+      else setStatus('Solte um arquivo de imagem (PNG, JPG, WebP…).', true);
+    });
+    const picker = $('imgPicker');
+    let pickFor = null;
+    mlist.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-mt]');
+      if (!el) return;
+      if (e.target.closest('.mimg-add')) { pickFor = +el.dataset.mt; picker.value = ''; picker.click(); }
+      if (e.target.closest('.mimg-del')) removeMomentImage(+el.dataset.mt);
+    });
+    picker.addEventListener('change', () => {
+      if (pickFor != null && picker.files[0]) setMomentImage(pickFor, picker.files[0]);
+      pickFor = null;
+    });
+    window.addEventListener('paste', (e) => {
+      const tag = (e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || e.defaultPrevented) return;
+      const file = imageFromTransfer(e.clipboardData);
+      if (!file) return;
+      e.preventDefault();
+      pasteImageHere(file);
+    });
     mlist.addEventListener('focusout', (e) => {
       if (e.target.tagName !== 'TEXTAREA') return;
       setTimeout(() => {
+        // campo removido por um redesenho da lista: o usuário não saiu do momento
+        if (!e.target.isConnected) return;
         const before = S.moments.length;
         pruneMoments();
         if (S.moments.length !== before) S.dirty = true;
@@ -1562,7 +1703,7 @@
     // não sobrescreve a sessão guardada enquanto o usuário não decidiu se quer recuperá-la
     if (restoreOffer && restoreOffer.id === key) return;
     const snap = snapshot();
-    const sig = JSON.stringify(snap);
+    const sig = JSON.stringify({ ...snap, images: Object.keys(snap.images || {}) });
     if (sig === autosaveLastSig) return;
     autosaveLastSig = sig;
     if (hasContent(snap)) {

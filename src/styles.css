@@ -86,6 +86,12 @@ select, input[type=text], input:not([type]) { background: var(--panel2); border:
 .mdel { padding: 3px 7px; background: transparent; border-color: transparent; }
 .mdel:hover { border-color: #5a2a2a; background: #2a1616; }
 .moment textarea { width: 100%; min-height: 46px; resize: none; overflow: hidden; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; color: inherit; line-height: 1.4; }
+.moment.dropping { border-color: var(--accent); border-style: dashed; }
+.mimg { position: relative; margin-top: 6px; }
+.mimg img { display: block; width: 100%; max-height: 160px; object-fit: contain; background: #0b0d10; border-radius: 6px; border: 1px solid var(--line); }
+.mimg-del { position: absolute; top: 4px; right: 4px; padding: 1px 7px; background: rgba(0,0,0,.7); }
+.mimg-hint { margin-top: 5px; font-size: 11px; color: #6b7079; }
+.mimg-add { padding: 0 6px; font-size: 11px; background: transparent; color: var(--accent); }
 .moment textarea:focus { outline: none; border-color: var(--accent); }
 .team h3 { margin: 2px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; display: flex; justify-content: space-between; }
 .team.t0 h3 { color: var(--amber); }
