@@ -122,6 +122,15 @@ Uma torre derrubada fica cinza com um X. Os dois itens podem ser ligados e desli
 - **Torres:** a posição segue a regra da documentação da API, e cada torre cai exatamente sobre a sua lane. A vida das torres ao longo do tempo não vem nos dados, só o momento em que caíram.
 - **Mapa:** o app usa sempre a versão mais recente do mapa. Partidas de patches antigos podem não bater 100% com o mapa atual.
 
+## Testes (opcional)
+
+Há testes automáticos em `tests/`. Eles não são necessários para usar o app; servem para conferir que uma mudança não quebrou nada.
+
+```bash
+npm install
+npm test
+```
+
 ## Licença e créditos
 
 O código é distribuído sob a licença MIT (veja [LICENSE](LICENSE)).
@@ -138,6 +147,7 @@ src/
   index.html  layout
   styles.css  visual
   app.js      lógica: API, conversão de coordenadas, renderização, desenho, timeline, placar
+tests/        testes automáticos opcionais (npm test)
 CLAUDE.md     guia do projeto para agentes de IA (Claude Code e similares)
 ```
 

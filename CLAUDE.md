@@ -17,6 +17,7 @@ Leia isto antes de mexer no código. Este guia resume o que já foi verificado e
 npm install
 npm start          # abre o app (Electron 33)
 npm run dist       # .exe portátil para Windows (electron-builder), sai em dist/
+npm test           # testes automáticos (opcional; ver "Como testar")
 ```
 
 Não há etapa de build: é JavaScript puro, sem bundler e sem framework. Basta editar e reabrir (`npm start`).
@@ -32,6 +33,7 @@ Não há etapa de build: é JavaScript puro, sem bundler e sem framework. Basta 
 | `src/app.js` | Toda a lógica, numa IIFE (~1800 linhas), dividida em seções `// ---------- Nome ----------`. |
 | `README.md` | Manual do usuário (pt-BR). |
 | `docs/` | Prints usados no README. |
+| `tests/` | Testes automáticos opcionais (jsdom). Não entram no `.exe`. |
 
 ### Seções de `src/app.js`
 
@@ -139,18 +141,32 @@ As imagens ficam em `https://assets-bucket.deadlock-api.com/...`, **sem cabeçal
 
 ## Como testar
 
-O repositório **não tem suíte de testes** ainda. O que já foi usado:
+Existem testes automáticos em `tests/`, mas **não são obrigatórios**: o app não depende deles, e uma mudança pequena pode ser conferida à mão. Use-os para ter segurança em mudanças maiores, principalmente em momentos, exportação e salvamento automático. Se a sua mudança alterar um comportamento coberto, atualize o teste junto.
 
-1. **jsdom.** Uma página simulada carrega `src/index.html` e roda `src/app.js` com `fetch` falso e contexto de canvas falso (um `Proxy` que aceita tudo). Também finge o `window.desktop` para salvar e para o salvamento automático, e usa `window.__minimap` para inspecionar `S`. Cobre:
-   - campo de tempo;
-   - momentos e zip (o zip é validado com `unzip -t`);
-   - desenhos soltos;
-   - salvamento automático e recuperação, nos modos desktop e navegador.
-2. **PNG real.** Com `@napi-rs/canvas` no lugar do canvas falso, dá para gerar o PNG exportado e olhar o resultado.
-3. **App real no Chrome.** Abra uma URL de `assets-bucket.deadlock-api.com` (assim as imagens são da mesma origem e o canvas não fica contaminado). Monte o `index.html` e o `styles.css` e rode `app.js` via `eval`. Dá para usar a partida real, como a `153765007` (41:40, ranked), e simular cliques e colagens (`ClipboardEvent` com `DataTransfer`).
-   - Nessa página de imagem do Chrome, `#app` precisa de `width: 100vw`. É uma peculiaridade do teste, não do app.
+```bash
+npm install   # instala o jsdom (devDependency)
+npm test      # roda todas as baterias (~30 s)
+```
 
-Faltou testar dentro do Electron empacotado: IPC de salvar e abrir, escrita do `autosave.json` e "sempre no topo". O dono usa no Windows e relata problemas.
+| Arquivo | Cobre |
+|---|---|
+| `tests/test-time-input.js` | Campo de tempo: formatos aceitos, Enter, Esc, atalho G e atalhos ignorados ao digitar. |
+| `tests/test-moments.js` | Criação de momentos ao desenhar, snap de 2 s, texto, navegação com [ e ], M, apagar/desfazer, borracha, caixa "exportar" e o zip (lido e com CRC conferido por `tests/helpers.js`). |
+| `tests/test-loose.js` | Desenhos sem momento: adoção pelo M (via `at`) e o botão "Prender ao momento atual". |
+| `tests/test-autosave.js` | Salvamento automático e recuperação, nos modos `desktop` (IPC simulado) e `browser` (localStorage): faixa, trocar de partida, descartar. |
+| `tests/render-moment.js` | Opcional, não roda no `npm test`. Gera PNGs reais de exportação com dados sintéticos para inspeção visual; precisa de `npm i --no-save @napi-rs/canvas`. |
+
+**Como funcionam:**
+- Uma página jsdom carrega `src/index.html` e executa `src/app.js`.
+- O `fetch` é falso (mapa e partida mínimos, sem rede) e o canvas também (um `Proxy` que aceita qualquer chamada).
+- `window.desktop` é falso, para simular salvar e o salvamento automático.
+- `window.__minimap` (`S`, `loadMatch`, `parseTime`) serve para inspecionar o estado.
+
+Por isso os testes não validam o visual nem a API real.
+
+**Para ver o app real com a API** (sem Electron): abra no Chrome uma URL de `assets-bucket.deadlock-api.com`, para que as imagens sejam da mesma origem e o canvas não fique contaminado. Monte o `index.html` e o `styles.css` na página e rode `app.js` via `eval`. A partida `153765007` (41:40, ranked) é boa para testes. Nessa página, `#app` precisa de `width: 100vw` (peculiaridade da página de imagem do Chrome, não do app).
+
+Nunca foram testados automaticamente: o Electron empacotado (IPC de salvar e abrir, escrita do `autosave.json`, "sempre no topo"). O dono usa no Windows e relata problemas.
 
 ## Ideias combinadas ou pendentes
 
