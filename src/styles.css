@@ -77,6 +77,12 @@ select, input[type=text], input:not([type]) { background: var(--panel2); border:
 .mhead { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
 .mgo { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); padding: 3px 8px; }
 .minfo { flex: 1; color: var(--muted); font-size: 11px; }
+.mexp { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.mexp input { margin: 0; }
+.moment.noexport { opacity: .55; }
+.moment.noexport.active { opacity: .8; }
+.exp-all { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.exp-all[hidden] { display: none; }
 .mdel { padding: 3px 7px; background: transparent; border-color: transparent; }
 .mdel:hover { border-color: #5a2a2a; background: #2a1616; }
 .moment textarea { width: 100%; min-height: 46px; resize: none; overflow: hidden; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; color: inherit; line-height: 1.4; }

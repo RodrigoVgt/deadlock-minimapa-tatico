@@ -49,7 +49,6 @@
       <button id="btnResetPos" title="Devolver bonecos às posições reais">↺ Posições</button>
     </div>
     <div class="tool-group toggles">
-      <label title="Ligado: cada desenho pertence ao momento do tempo atual e só aparece perto dele. Desligado: o desenho fica fixo e aparece em todos os tempos."><input type="checkbox" id="optPin" checked /> Prender desenho ao momento</label>
       <label><input type="checkbox" id="optTrails" checked /> Rastro (15 s)</label>
       <label><input type="checkbox" id="optDeaths" checked /> Mortes</label>
       <label><input type="checkbox" id="optObjectives" checked /> Torres</label>
@@ -91,7 +90,8 @@
     </div>
     <div id="tabMoments" class="tabpane" hidden>
       <button id="btnAddMoment" class="add-moment" title="Cria um momento no tempo atual para desenhar e escrever">+ Momento em <span id="addMomentTime">00:00</span></button>
-      <div class="moment-help">[ e ] pulam entre momentos. Cada momento vira uma imagem no Exportar.</div>
+      <div class="moment-help">Todo desenho entra no momento do tempo atual. [ e ] pulam entre momentos; os marcados com "exportar" viram imagens no Exportar.</div>
+      <label id="expAll" class="exp-all" hidden><input type="checkbox" checked> Exportar todos</label>
       <div id="looseBox" class="loose-box" hidden><span></span><button id="btnAdoptLoose">Prender ao momento atual</button></div>
       <div id="momentList"></div>
     </div>

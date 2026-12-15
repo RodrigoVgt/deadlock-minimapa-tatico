@@ -50,7 +50,7 @@ No Mac, use `npm run dist:mac`; no Linux, `npm run dist:linux`.
 | Ctrl+S / Ctrl+O | Salvar / abrir análise |
 | M | Criar um momento no tempo atual |
 | [ / ] (ou PageUp / PageDown) | Momento anterior / próximo |
-| Ctrl+E | Exportar: zip com todos os momentos (sem momentos, a imagem atual) |
+| Ctrl+E | Exportar: zip com os momentos marcados (sem momentos, a imagem atual) |
 | Ctrl+Shift+E | Exportar só a imagem atual (PNG 2048×2048) |
 | F | Modo stream (só mapa e timeline) |
 | Esc | Cancelar desenho e limpar destaque |
@@ -66,14 +66,15 @@ No Mac, use `npm run dist:mac`; no Linux, `npm run dist:linux`.
 
 Um **momento** é um instante da partida que guarda desenhos e um texto. Ele funciona como um slide.
 
-- **Criar:** é só desenhar. Com "Prender desenho ao momento" ligado (o padrão), o desenho cria um momento no tempo atual, e desenhar a até 2 s de um momento existente acrescenta o desenho a ele. Também dá para apertar **M** ou clicar em **+ Momento** na aba **Timeline** (painel da direita). Se você desenhou com "Prender" desligado e depois apertou M no mesmo tempo, esses desenhos entram no momento.
+- **Criar:** é só desenhar. Com uma partida carregada, todo desenho pertence ao momento do tempo atual: se já houver um momento a até 2 s, o desenho entra nele; senão, nasce um momento novo. Também dá para criar um momento vazio, para escrever antes de desenhar, apertando **M** ou clicando em **+ Momento** na aba **Timeline** (painel da direita).
 - **Escrever:** cada momento tem um campo de texto na aba Timeline. Clicar no texto leva o mapa até aquele momento.
 - **Ver:** o mapa mostra só os desenhos do momento mais próximo do tempo atual, dentro de ±8 s.
-- **Desenhos fixos:** os feitos com "Prender" desligado aparecem em todos os tempos e em todas as imagens exportadas. A aba Timeline avisa quando existem e tem o botão **Prender ao momento atual**, que leva todos eles para o momento do tempo em que você está.
+- **Exportar ou não:** cada momento tem a caixa **exportar**, que já vem marcada. Desmarcado, o momento continua no app (fica esmaecido na lista e com o marcador vazado na barra de tempo), mas não entra no Exportar. **Exportar todos** marca ou desmarca todos de uma vez, e o botão Exportar mostra quantos vão sair.
+- **Desenhos sem momento:** análises de versões anteriores podem ter desenhos fixos, que aparecem em todos os tempos. A aba Timeline avisa quando eles existem e tem o botão **Prender ao momento atual**. Sem partida carregada, os desenhos também ficam fixos, porque não há tempo.
 - **Navegar:** [ e ] pulam entre os momentos. Os marcadores amarelos na barra de tempo mostram o texto ao passar o mouse, e clicar perto de um deles vai para o tempo exato.
 - **Apagar:** a lixeira do momento apaga ele e os desenhos dele (Ctrl+Z desfaz). Um momento sem desenho e sem texto some sozinho.
 
-**Exportar** (Ctrl+E) gera um `.zip` com:
+**Exportar** (Ctrl+E) gera um `.zip` com os momentos marcados com "exportar":
 - um PNG por momento (`01_15m20s.png`, …). Cada PNG tem um cabeçalho com o tempo e o placar daquele instante (abates e almas), o mapa com os desenhos do momento e o texto embaixo;
 - `momentos.md`, um roteiro com o tempo e o texto de cada momento;
 - a análise `.dlmap.json`, que dá para reabrir no app com **Abrir**.

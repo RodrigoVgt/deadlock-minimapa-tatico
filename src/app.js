@@ -37,7 +37,7 @@
     drawings: [], undo: [], overrides: {}, selected: new Set(),
     moments: [], // [{ t: segundos, note: texto }]; desenhos com d.t pertencem ao momento t
     activeMomentT: undefined, momentsDirty: true,
-    opts: { pin: true, trails: true, deaths: true, objectives: true, lanes: true, names: false, chroma: false, layer: 'mid' },
+    opts: { trails: true, deaths: true, objectives: true, lanes: true, names: false, chroma: false, layer: 'mid' },
     size: 600, draft: null, drag: null, dirty: true, lastBoardSec: -1,
   };
 
@@ -560,7 +560,7 @@
     let near = null, bd = MOMENT_SNAP + 1e-6;
     for (const mo of S.moments) { const d = Math.abs(mo.t - t); if (d <= bd) { bd = d; near = mo; } }
     if (near) return { moment: near, created: false };
-    const mo = { t: Math.round(t), note: '' };
+    const mo = { t: Math.round(t), note: '', export: true };
     S.moments.push(mo);
     S.moments.sort((a, b) => a.t - b.t);
     S.momentsDirty = true;
@@ -584,8 +584,7 @@
     pushUndo();
     const { moment } = ensureMoment(S.t);
     S.t = moment.t; S.playing = false; updatePlayButton();
-    if (!S.opts.pin) { S.opts.pin = true; syncOptsUI(); }
-    // desenhos soltos feitos neste mesmo tempo (com "Prender" desligado) entram no momento
+    // desenhos soltos feitos neste mesmo tempo (de versões antigas) entram no momento
     let adopted = 0;
     for (const d of S.drawings) {
       if (d.t == null && d.at != null && Math.abs(d.at - moment.t) <= MOMENT_SNAP) { d.t = moment.t; adopted++; }
@@ -690,9 +689,11 @@
     const act = activeMomentT(S.t);
     for (const mo of S.moments) {
       const x = Math.round(X(mo.t));
-      c.fillStyle = '#ffd23f';
+      const exp = mo.export !== false;
+      c.fillStyle = exp ? '#ffd23f' : 'rgba(255,210,63,0.35)';
       c.fillRect(x - 1.5, mid - 6, 3, 12);
-      c.beginPath(); c.moveTo(x - 6, 0); c.lineTo(x + 6, 0); c.lineTo(x, 8); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(x - 6, 0); c.lineTo(x + 6, 0); c.lineTo(x, 8); c.closePath();
+      if (exp) c.fill(); else { c.strokeStyle = '#ffd23f'; c.lineWidth = 1.2; c.stroke(); }
       if (mo.t === act) { c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.stroke(); }
     }
   }
@@ -770,13 +771,14 @@
   function renderMoments() {
     S.momentsDirty = false;
     $('momentCount').textContent = S.moments.length ? `(${S.moments.length})` : '';
+    updateExportCount();
     const list = $('momentList');
     if ($('tabMoments').hidden) return;
     const nLoose = looseDrawings().length;
     const looseBox = $('looseBox');
     looseBox.hidden = !(nLoose && S.match);
     if (nLoose) {
-      looseBox.querySelector('span').textContent = `${nLoose} desenho${nLoose === 1 ? '' : 's'} fixo${nLoose === 1 ? '' : 's'}, feito${nLoose === 1 ? '' : 's'} com "Prender" desligado. Aparece${nLoose === 1 ? '' : 'm'} em todos os tempos e em todas as imagens exportadas.`;
+      looseBox.querySelector('span').textContent = `${nLoose} desenho${nLoose === 1 ? '' : 's'} fixo${nLoose === 1 ? '' : 's'}, sem momento (de uma versão anterior do app). Aparece${nLoose === 1 ? '' : 'm'} em todos os tempos e em todas as imagens exportadas.`;
     }
     if (!S.moments.length) {
       list.innerHTML = '<div class="empty">Nenhum momento ainda.<br>Vá até um tempo e aperte <b>M</b> (ou <b>+ Momento</b>), ou simplesmente desenhe no mapa. Cada momento guarda os desenhos e um texto, e vira uma imagem no Exportar.</div>';
@@ -790,10 +792,12 @@
     const sel = focusT != null ? [ae.selectionStart, ae.selectionEnd] : null;
     list.innerHTML = S.moments.map((mo, i) => {
       const n = counts.get(mo.t) || 0;
-      return `<div class="moment" data-mt="${mo.t}">
+      const exp = mo.export !== false;
+      return `<div class="moment${exp ? '' : ' noexport'}" data-mt="${mo.t}">
         <div class="mhead">
           <button class="mgo" title="Ir para este momento">${fmt(mo.t)}</button>
           <span class="minfo">#${i + 1} · ${n} desenho${n === 1 ? '' : 's'}</span>
+          <label class="mexp" title="Incluir este momento no Exportar"><input type="checkbox" ${exp ? 'checked' : ''}> exportar</label>
           <button class="mdel" title="Apagar este momento e os desenhos dele">🗑</button>
         </div>
         <textarea rows="2" placeholder="O que acontece aqui? Este texto vai embaixo da imagem exportada.">${esc(mo.note || '')}</textarea>
@@ -806,6 +810,16 @@
     }
     S.activeMomentT = null;
     updateMomentsActive();
+  }
+  function updateExportCount() {
+    const n = S.moments.filter((mo) => mo.export !== false).length;
+    $('btnExport').textContent = S.moments.length ? `Exportar (${n})` : 'Exportar';
+    const all = $('expAll');
+    if (all) {
+      all.hidden = !S.moments.length;
+      all.querySelector('input').checked = S.moments.length > 0 && n === S.moments.length;
+      all.querySelector('input').indeterminate = n > 0 && n < S.moments.length;
+    }
   }
   function updateMomentsActive() {
     const a = activeMomentT(S.t);
@@ -900,8 +914,8 @@
     S.drawings = o.drawings; S.overrides = o.overrides;
     if (o.moments) {
       // preserva textos digitados depois do ponto de desfazer
-      const notes = new Map(S.moments.map((mo) => [mo.t, mo.note]));
-      S.moments = o.moments.map((mo) => ({ ...mo, note: notes.has(mo.t) ? notes.get(mo.t) : mo.note }));
+      const cur = new Map(S.moments.map((mo) => [mo.t, mo]));
+      S.moments = o.moments.map((mo) => (cur.has(mo.t) ? { ...mo, note: cur.get(mo.t).note, export: cur.get(mo.t).export } : mo));
     }
     S.dirty = true; S.lastBoardSec = -1; S.momentsDirty = true;
   }
@@ -909,7 +923,7 @@
     pushUndo();
     d.t = null;
     d.at = S.match ? Math.round(S.t) : null; // tempo em que foi desenhado
-    if (S.opts.pin && S.match) {
+    if (S.match) { // com partida, todo desenho pertence ao momento do tempo atual
       d.t = ensureMoment(S.t).moment.t;
     }
     S.drawings.push(d);
@@ -1092,8 +1106,8 @@
     S.selected = new Set(o.selected || []);
     // versão 1 não tinha momentos: recria a partir dos desenhos presos ao tempo
     const ts = new Set(S.drawings.filter((d) => d.t != null).map((d) => d.t));
-    const ms = (o.moments || []).map((mo) => ({ t: mo.t, note: mo.note || '' }));
-    for (const t of ts) if (!ms.some((mo) => mo.t === t)) ms.push({ t, note: '' });
+    const ms = (o.moments || []).map((mo) => ({ t: mo.t, note: mo.note || '', export: mo.export !== false }));
+    for (const t of ts) if (!ms.some((mo) => mo.t === t)) ms.push({ t, note: '', export: true });
     S.moments = ms.sort((a, b) => a.t - b.t);
     if (S.match && o.t != null) S.t = clamp(o.t, 0, S.match.duration);
     S.dirty = true; S.momentsDirty = true;
@@ -1117,8 +1131,15 @@
     else { applyRestore(o); setStatus('Análise aberta (sem partida).'); }
   }
   // Exportar: com momentos, gera o zip; sem momentos (ou com Shift), a imagem atual.
+  const exportedMoments = () => S.moments.filter((mo) => mo.export !== false);
   function exportMain(onlyCurrent) {
-    if (S.moments.length && !onlyCurrent) return exportMomentsZip();
+    if (S.moments.length && !onlyCurrent) {
+      if (!exportedMoments().length) {
+        setStatus('Nenhum momento marcado para exportar. Marque na aba Timeline (ou Shift+Exportar para a imagem atual).', true);
+        return;
+      }
+      return exportMomentsZip();
+    }
     return exportPng();
   }
 
@@ -1289,8 +1310,9 @@
 
   function momentsMarkdown() {
     const m = S.match;
-    const out = [`# Partida ${m.id}: momentos`, '', `Duração: ${fmt(m.duration)} · ${S.moments.length} momento(s)`, ''];
-    S.moments.forEach((mo, i) => {
+    const list = exportedMoments();
+    const out = [`# Partida ${m.id}: momentos`, '', `Duração: ${fmt(m.duration)} · ${list.length} momento(s)`, ''];
+    list.forEach((mo, i) => {
       out.push(`## ${i + 1}. ${fmt(mo.t)}`, '', `Imagem: ${momentFileName(mo, i)}`, '');
       out.push((mo.note || '').trim() || '_Sem anotação._', '');
     });
@@ -1303,15 +1325,16 @@
 
   let exporting = false;
   async function exportMomentsZip() {
-    if (!S.match || !S.moments.length || exporting) return;
+    const list = exportedMoments();
+    if (!S.match || !list.length || exporting) return;
     exporting = true;
     try {
       const files = [];
-      const total = S.moments.length;
+      const total = list.length;
       for (let i = 0; i < total; i++) {
         setStatus(`Gerando imagem ${i + 1} de ${total}…`);
         await new Promise((r) => setTimeout(r, 0)); // deixa a interface respirar
-        const mo = S.moments[i];
+        const mo = list[i];
         files.push({ name: momentFileName(mo, i), data: await canvasBytes(renderMomentImage(mo, i, total)) });
       }
       files.push({ name: 'momentos.md', data: momentsMarkdown() });
@@ -1364,7 +1387,7 @@
     $('hint').textContent = HINTS[t] || '';
   }
   function syncOptsUI() {
-    $('optPin').checked = S.opts.pin; $('optTrails').checked = S.opts.trails; $('optDeaths').checked = S.opts.deaths;
+    $('optTrails').checked = S.opts.trails; $('optDeaths').checked = S.opts.deaths;
     $('optObjectives').checked = S.opts.objectives; $('optLanes').checked = S.opts.lanes !== false; $('optNames').checked = S.opts.names; $('optChroma').checked = S.opts.chroma;
     $('optLayer').value = S.opts.layer;
     stage.classList.toggle('chroma', S.opts.chroma);
@@ -1391,7 +1414,7 @@
       if (S.drawings.length) { pushUndo(); S.drawings = []; pruneMoments(); S.dirty = true; S.momentsDirty = true; }
     });
     $('btnResetPos').addEventListener('click', () => { if (Object.keys(S.overrides).length) { pushUndo(); S.overrides = {}; S.dirty = true; S.lastBoardSec = -1; } });
-    for (const [id, key] of [['optPin', 'pin'], ['optTrails', 'trails'], ['optDeaths', 'deaths'], ['optObjectives', 'objectives'], ['optLanes', 'lanes'], ['optNames', 'names'], ['optChroma', 'chroma']]) {
+    for (const [id, key] of [['optTrails', 'trails'], ['optDeaths', 'deaths'], ['optObjectives', 'objectives'], ['optLanes', 'lanes'], ['optNames', 'names'], ['optChroma', 'chroma']]) {
       $(id).addEventListener('change', (e) => { S.opts[key] = e.target.checked; syncOptsUI(); });
     }
     $('optLayer').addEventListener('change', (e) => { S.opts.layer = e.target.value; syncOptsUI(); });
@@ -1421,6 +1444,20 @@
     $('btnAddMoment').addEventListener('click', addMomentHere);
     $('btnAdoptLoose').addEventListener('click', adoptLooseHere);
     const mlist = $('momentList');
+    mlist.addEventListener('change', (e) => {
+      if (e.target.type !== 'checkbox') return;
+      const el = e.target.closest('[data-mt]');
+      const mo = momentByT(+el.dataset.mt);
+      if (!mo) return;
+      mo.export = e.target.checked;
+      el.classList.toggle('noexport', !mo.export);
+      updateExportCount();
+      S.dirty = true;
+    });
+    $('expAll').querySelector('input').addEventListener('change', (e) => {
+      for (const mo of S.moments) mo.export = e.target.checked;
+      S.momentsDirty = true; S.dirty = true;
+    });
     mlist.addEventListener('input', (e) => {
       if (e.target.tagName !== 'TEXTAREA') return;
       const mo = momentByT(+e.target.closest('[data-mt]').dataset.mt);
